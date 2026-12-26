@@ -1,0 +1,606 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f8fafc, #0b0f17);
+  --surface: light-dark(#ffffff, #111827);
+  --surface-2: light-dark(#f1f5f9, #1b2434);
+  --border: light-dark(#cbd5e1, #2a3548);
+  --text: light-dark(#0f172a, #f1f5f9);
+  --muted: light-dark(#475569, #94a3b8);
+  --ink: light-dark(#0f172a, #e2e8f0);
+  --pressure: light-dark(#2563eb, #38bdf8);
+  --pressure-glow: light-dark(rgba(37, 99, 235, 0.25), rgba(56, 189, 248, 0.35));
+  --danger: light-dark(#dc2626, #f87171);
+  --grid: light-dark(#e2e8f0, #1c2536);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--pressure);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pressure);
+}
+
+.badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preset-select {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn:hover {
+  border-color: var(--pressure);
+}
+
+.btn-primary {
+  background: var(--pressure);
+  border-color: var(--pressure);
+  color: #ffffff;
+}
+
+.btn-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.full-width {
+  width: 100%;
+}
+
+.file-btn {
+  user-select: none;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px 1fr 250px;
+}
+
+.palette,
+.inspector {
+  background: var(--surface);
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.palette {
+  border-right: 1px solid var(--border);
+}
+
+.inspector {
+  border-left: 1px solid var(--border);
+}
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+}
+
+.palette-item:hover {
+  border-color: var(--pressure);
+}
+
+.palette-code {
+  min-width: 52px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--pressure);
+}
+
+.preset-desc,
+.tips-card {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.tips-title {
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.tips-card ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.canvas-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.wiring-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--pressure);
+  color: #ffffff;
+  font-size: 12px;
+  z-index: 5;
+}
+
+.schematic-svg {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  touch-action: none;
+}
+
+.grid-line {
+  stroke: var(--grid);
+  stroke-width: 0.7;
+}
+
+/* Pipes */
+.pipe-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+}
+
+.pipe {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.pipe.is-pressurized {
+  stroke: var(--pressure);
+  stroke-width: 3.4;
+  filter: drop-shadow(0 0 4px var(--pressure-glow));
+}
+
+.pipe.is-selected {
+  stroke: var(--danger);
+  stroke-dasharray: 6 4;
+}
+
+/* ISO Symbols */
+.iso-comp {
+  cursor: grab;
+}
+
+.iso-comp:active {
+  cursor: grabbing;
+}
+
+.selection-halo {
+  fill: none;
+  stroke: var(--pressure);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+}
+
+.iso-box {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.iso-box-active {
+  fill: var(--surface-2);
+  stroke: var(--pressure);
+  stroke-width: 2.1;
+}
+
+.iso-box-clear {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.iso-stroke {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.iso-stroke-thin {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.iso-fill-bg {
+  fill: var(--surface);
+}
+
+.iso-fill-accent {
+  fill: var(--pressure);
+}
+
+.iso-arrow {
+  fill: var(--ink);
+}
+
+.iso-exhaust {
+  fill: var(--muted);
+}
+
+.iso-btn {
+  fill: var(--surface-2);
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  cursor: pointer;
+}
+
+.iso-btn.is-pressed {
+  fill: var(--pressure);
+  stroke: var(--pressure);
+}
+
+.iso-detent-dot {
+  fill: var(--pressure);
+}
+
+.iso-btn-hint {
+  font-size: 9px;
+  font-weight: 700;
+  fill: var(--pressure);
+}
+
+.iso-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.iso-tag {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--pressure);
+}
+
+.iso-port-num {
+  font-size: 9px;
+  fill: var(--muted);
+}
+
+.iso-logic-glyph {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--text);
+}
+
+.iso-piston {
+  fill: var(--ink);
+}
+
+.iso-rod {
+  fill: var(--muted);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.iso-chamber-fill {
+  fill: var(--pressure);
+}
+
+.iso-ruler {
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+
+.iso-limit {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--muted);
+}
+
+.iso-limit.is-active {
+  fill: var(--pressure);
+}
+
+.iso-port {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  cursor: crosshair;
+}
+
+.iso-port:hover {
+  stroke: var(--pressure);
+  stroke-width: 2.2;
+}
+
+.iso-port.is-pressurized {
+  fill: var(--pressure);
+  stroke: var(--pressure);
+}
+
+.iso-port.is-wiring {
+  fill: var(--danger);
+  stroke: var(--danger);
+}
+
+.conflict-badge {
+  fill: var(--danger);
+}
+
+.conflict-text {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+/* Inspector fields */
+.inspector-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.field input[type='text'],
+.field select {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.field-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.telemetry-box {
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conflict-alert,
+.conflict-inline {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Bottom Displacement-Step Diagram */
+.step-diagram {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 8px 14px;
+}
+
+.step-diagram-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.step-legend {
+  display: flex;
+  gap: 10px;
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.step-svg {
+  width: 100%;
+  height: 92px;
+  display: block;
+}
+
+.diagram-grid {
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+  stroke-width: 0.8;
+}
+
+.diagram-axis-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.diagram-axis {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  .palette,
+  .inspector {
+    border: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
