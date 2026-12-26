@@ -13,7 +13,6 @@ interface InspectorProps {
   selected: CircuitComponent | null;
   runtime?: ComponentRuntimeState;
   running: boolean;
-  conflictCount: number;
   onUpdate: (id: string, patch: { label?: string; config?: Partial<ComponentConfig> }) => void;
   onDelete: (id: string) => void;
   onToggleManual: (comp: CircuitComponent) => void;
@@ -23,34 +22,12 @@ export const Inspector: React.FC<InspectorProps> = ({
   selected,
   runtime,
   running,
-  conflictCount,
   onUpdate,
   onDelete,
   onToggleManual,
 }) => {
   if (!selected) {
-    return (
-      <aside className="inspector">
-        <div className="panel-title">Inspector</div>
-        <p className="inspector-empty">
-          Click any component to configure its parameters, or click two ports to wire a pneumatic pipe.
-        </p>
-        <div className="tips-card">
-          <div className="tips-title">Quick Controls</div>
-          <ul>
-            <li><strong>Drag</strong> components on the 10px grid.</li>
-            <li><strong>Click Port → Port</strong> to route a pipe.</li>
-            <li><strong>Run</strong> simulation, then click 3/2 buttons directly on the canvas.</li>
-            <li><strong>Delete / Backspace</strong> removes the selected part or pipe.</li>
-          </ul>
-        </div>
-        {conflictCount > 0 && (
-          <div className="conflict-alert">
-            ⚠ {conflictCount} active signal conflict detected (pilots 12 &amp; 14 pressurized simultaneously).
-          </div>
-        )}
-      </aside>
-    );
+    return null;
   }
 
   const spec = COMPONENT_SPECS[selected.type];
@@ -171,7 +148,7 @@ export const Inspector: React.FC<InspectorProps> = ({
           <div className="telemetry-box">
             <div>State: <strong>{runtime?.valvePos === 1 ? '1→4 (Extend)' : '1→2 (Retract)'}</strong></div>
             {runtime?.signalConflict && (
-              <div className="conflict-inline">⚠ Signal Conflict (12 &amp; 14 active)</div>
+              <div className="conflict-inline">Signal Conflict (12 &amp; 14)</div>
             )}
           </div>
         </>

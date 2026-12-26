@@ -47,6 +47,7 @@ export const App: React.FC = () => {
     createInitialSimState(PRESET_CIRCUITS[0])
   );
   const [running, setRunning] = useState(true);
+  const [showDiagram, setShowDiagram] = useState(false);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [wiringFrom, setWiringFrom] = useState<{
@@ -361,11 +362,7 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-dot" />
-          <strong>PneumaFlow</strong>
-          <span className="badge">v0.1 MVP</span>
-        </div>
+        <div className="brand">PneumaFlow</div>
 
         <div className="toolbar-group">
           <select
@@ -378,35 +375,42 @@ export const App: React.FC = () => {
           >
             {PRESET_CIRCUITS.map((p) => (
               <option key={p.id} value={p.id}>
-                Preset: {p.name}
+                {p.name}
               </option>
             ))}
           </select>
 
           <button
             type="button"
-            className={`btn ${running ? 'btn-primary' : ''}`}
+            className={`btn ${running ? 'btn-active' : ''}`}
             onClick={() => setRunning((r) => !r)}
           >
-            {running ? '⏸ Pause' : '▶ Run'}
+            {running ? 'Pause' : 'Run'}
           </button>
           <button type="button" className="btn" onClick={handleStepOnce}>
-            ⏭ Step
+            Step
           </button>
           <button type="button" className="btn" onClick={handleReset}>
-            ↺ Reset
+            Reset
           </button>
         </div>
 
         <div className="toolbar-group">
+          <button
+            type="button"
+            className={`btn ${showDiagram ? 'btn-active' : ''}`}
+            onClick={() => setShowDiagram((s) => !s)}
+          >
+            Diagram
+          </button>
           <button type="button" className="btn" onClick={handleExportSvg}>
-            Export SVG
+            SVG
           </button>
           <button type="button" className="btn" onClick={handleSaveJson}>
-            Save JSON
+            Save
           </button>
-          <label className="btn file-btn">
-            Load JSON
+          <label className="btn">
+            Open
             <input type="file" accept=".json" onChange={handleLoadJson} hidden />
           </label>
           <button
@@ -415,41 +419,34 @@ export const App: React.FC = () => {
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
             aria-label="Toggle color theme"
           >
-            {theme === 'dark' ? '☀ Light' : '☾ Dark'}
+            {theme === 'dark' ? 'Light' : 'Dark'}
           </button>
         </div>
       </header>
 
       <div className="workspace">
         <aside className="palette">
-          <div className="panel-title">ISO 1219-1 Library</div>
-          <div className="palette-list">
-            {PALETTE_ORDER.map((type) => {
-              const spec = COMPONENT_SPECS[type];
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  className="palette-item"
-                  onClick={() => handleAddComponent(type)}
-                >
-                  <span className="palette-code">{spec.shortName}</span>
-                  <span className="palette-name">{spec.name}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="preset-desc">
-            <div className="tips-title">Active Circuit</div>
-            <p>{circuit.description}</p>
-          </div>
+          <div className="panel-title">Components</div>
+          {PALETTE_ORDER.map((type) => {
+            const spec = COMPONENT_SPECS[type];
+            return (
+              <button
+                key={type}
+                type="button"
+                className="palette-item"
+                onClick={() => handleAddComponent(type)}
+              >
+                {spec.name}
+              </button>
+            );
+          })}
         </aside>
 
         <main className="canvas-column">
           <div className="canvas-wrap">
             {wiringFrom && (
               <div className="wiring-banner">
-                Wiring from <strong>{wiringFrom.compId}:{wiringFrom.portId}</strong> — click target port (Esc to cancel)
+                {wiringFrom.compId}:{wiringFrom.portId} → select target port (Esc)
               </div>
             )}
             <svg
@@ -539,17 +536,18 @@ export const App: React.FC = () => {
             </svg>
           </div>
 
-          <StepDiagram
-            history={simState.history}
-            cylinderLabels={cylinderLabels}
-          />
+          {showDiagram && (
+            <StepDiagram
+              history={simState.history}
+              cylinderLabels={cylinderLabels}
+            />
+          )}
         </main>
 
         <Inspector
           selected={selectedComp}
           runtime={selectedComp ? simState.compStates[selectedComp.id] : undefined}
           running={running}
-          conflictCount={simState.conflicts.length}
           onUpdate={handleUpdateComponent}
           onDelete={handleDeleteComponent}
           onToggleManual={handleButtonDown}

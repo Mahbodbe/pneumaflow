@@ -32,10 +32,6 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
   const pressed = runtime?.manualPressed ?? false;
   const conflict = runtime?.signalConflict ?? false;
 
-  const isManual32 =
-    comp.type === 'valve-32' &&
-    (comp.config.actuation32 ?? 'pushbutton') === 'pushbutton';
-
   return (
     <g
       transform={`translate(${comp.x}, ${comp.y})`}
@@ -230,10 +226,10 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
           )}
 
           {conflict && (
-            <g transform="translate(0, -38)">
-              <rect x="-46" y="-10" width="92" height="18" rx="9" className="conflict-badge" />
-              <text x="0" y="3" textAnchor="middle" className="conflict-text">
-                ⚠ SIGNAL CONFLICT
+            <g transform="translate(0, -36)">
+              <rect x="-34" y="-9" width="68" height="16" rx="2" className="conflict-badge" />
+              <text x="0" y="2" textAnchor="middle" className="conflict-text">
+                CONFLICT
               </text>
             </g>
           )}
@@ -407,12 +403,7 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         );
       })}
 
-      {/* Quick hint on manual button when running */}
-      {running && isManual32 && (
-        <text x="-42" y="-20" textAnchor="middle" className="iso-btn-hint">
-          {comp.config.detent ? (pressed ? 'ON' : 'OFF') : 'HOLD'}
-        </text>
-      )}
+      {/* No floating text hint on buttons to keep CAD canvas clean */}
     </g>
   );
 };

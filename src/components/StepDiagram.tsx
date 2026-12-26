@@ -28,19 +28,15 @@ export const StepDiagram: React.FC<StepDiagramProps> = ({
   return (
     <div className="step-diagram">
       <div className="step-diagram-header">
-        <span>Displacement–Step Diagram — x(t)</span>
+        <span>x(t)</span>
         <div className="step-legend">
-          {cylinderLabels.map((lbl, idx) => {
+          {cylinderLabels.map((lbl) => {
             const last =
               history.length > 0
                 ? history[history.length - 1].positions[lbl] ?? 0
                 : 0;
             return (
-              <span key={lbl} className="legend-chip">
-                <span
-                  className="legend-dot"
-                  style={{ background: strokes[idx % strokes.length] }}
-                />
+              <span key={lbl}>
                 {lbl}: {Math.round(last * 100)}%
               </span>
             );
