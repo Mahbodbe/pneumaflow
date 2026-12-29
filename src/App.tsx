@@ -1,8 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CylinderConfiguratorModal } from './components/CylinderConfiguratorModal';
 import { Inspector } from './components/Inspector';
 import { IsoSymbol } from './components/IsoSymbol';
+import { PaletteIcon } from './components/PaletteIcon';
 import { StepDiagram } from './components/StepDiagram';
-import { COMPONENT_SPECS, getPortWorldPos, portKey } from './engine/components';
+import { ValveConfiguratorModal } from './components/ValveConfiguratorModal';
+import {
+  COMPONENT_SPECS,
+  getComponentPorts,
+  getPortWorldPos,
+  isElectricComponent,
+  portKey,
+} from './engine/components';
 import { PRESET_CIRCUITS } from './engine/presets';
 import {
   createInitialSimState,
@@ -16,16 +25,36 @@ import type {
   ComponentType,
   SimState,
 } from './engine/types';
+import {
+  isDetentSide,
+  isDirectionalValve,
+  resolveValveConfig,
+} from './engine/valveConfig';
 
-const PALETTE_ORDER: ComponentType[] = [
+const PNEUMATIC_PALETTE: ComponentType[] = [
   'air-source',
   'valve-32',
   'valve-52',
   'flow-control',
+  'quick-exhaust',
+  'time-delay',
   'shuttle-or',
   'twin-and',
+  'pressure-gauge',
   'cylinder-da',
 ];
+
+const ELECTRIC_PALETTE: ComponentType[] = [
+  'elec-24v',
+  'elec-0v',
+  'elec-switch',
+  'elec-contact',
+  'elec-relay',
+  'elec-solenoid',
+];
+
+const DEFAULT_VIEWBOX = { x: 0, y: 0, w: 820, h: 520 };
+const MAX_UNDO = 40;
 
 function snap(v: number): number {
   return Math.round(v / 10) * 10;
@@ -50,13 +79,17 @@ export const App: React.FC = () => {
   const [showDiagram, setShowDiagram] = useState(false);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
+  const [configuringCompId, setConfiguringCompId] = useState<string | null>(null);
   const [wiringFrom, setWiringFrom] = useState<{
     compId: string;
     portId: string;
   } | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const [viewBox, setViewBox] = useState(DEFAULT_VIEWBOX);
+  const [undoStack, setUndoStack] = useState<Circuit[]>([]);
+  const [redoStack, setRedoStack] = useState<Circuit[]>([]);
+  const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
     const saved = localStorage.getItem('pneumaflow-theme');
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'dark' || saved === 'amoled') return saved;
     return window.matchMedia('(prefers-color-scheme: dark)').matches
       ? 'dark'
       : 'light';
@@ -67,15 +100,52 @@ export const App: React.FC = () => {
     compId: string;
     offsetX: number;
     offsetY: number;
+    startSnapshot: Circuit;
+    moved: boolean;
+  } | null>(null);
+  const panRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    startVb: typeof DEFAULT_VIEWBOX;
   } | null>(null);
   const circuitRef = useRef(circuit);
   circuitRef.current = circuit;
+
+  const commitCircuit = useCallback((updater: (prev: Circuit) => Circuit) => {
+    setCircuit((prev) => {
+      const next = updater(prev);
+      if (next === prev) return prev;
+      setUndoStack((u) => [...u.slice(-(MAX_UNDO - 1)), structuredClone(prev)]);
+      setRedoStack([]);
+      return next;
+    });
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setRedoStack((r) => [...r.slice(-(MAX_UNDO - 1)), structuredClone(circuitRef.current)]);
+      setCircuit(previous);
+      return u.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setUndoStack((u) => [...u.slice(-(MAX_UNDO - 1)), structuredClone(circuitRef.current)]);
+      setCircuit(next);
+      return r.slice(0, -1);
+    });
+  }, []);
 
   // Apply theme via color-scheme meta & data attribute
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.setAttribute('content', theme);
+    if (meta) meta.setAttribute('content', theme === 'light' ? 'light' : 'dark');
     localStorage.setItem('pneumaflow-theme', theme);
   }, [theme]);
 
@@ -97,7 +167,7 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [running]);
 
-  // Keyboard shortcuts (Delete selected component/pipe, Escape cancel wire)
+  // Keyboard shortcuts (Delete, Escape, Ctrl+Z / Ctrl+Y Undo/Redo)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -109,6 +179,17 @@ export const App: React.FC = () => {
       ) {
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
       if (e.key === 'Escape') {
         setWiringFrom(null);
         setSelectedCompId(null);
@@ -117,7 +198,7 @@ export const App: React.FC = () => {
         if (selectedCompId) {
           handleDeleteComponent(selectedCompId);
         } else if (selectedConnId) {
-          setCircuit((c) => ({
+          commitCircuit((c) => ({
             ...c,
             connections: c.connections.filter((cn) => cn.id !== selectedConnId),
           }));
@@ -127,7 +208,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedCompId, selectedConnId]);
+  }, [selectedCompId, selectedConnId, handleUndo, handleRedo, commitCircuit]);
 
   const loadPreset = (presetId: string) => {
     const found = PRESET_CIRCUITS.find((p) => p.id === presetId);
@@ -135,6 +216,9 @@ export const App: React.FC = () => {
     const cloned = structuredClone(found);
     setCircuit(cloned);
     setSimState(createInitialSimState(cloned));
+    setUndoStack([]);
+    setRedoStack([]);
+    setViewBox(DEFAULT_VIEWBOX);
     setSelectedCompId(null);
     setSelectedConnId(null);
     setWiringFrom(null);
@@ -152,15 +236,17 @@ export const App: React.FC = () => {
   const handleAddComponent = (type: ComponentType) => {
     const spec = COMPONENT_SPECS[type];
     const id = `${type}-${Date.now().toString(36)}`;
+    const cx = viewBox.x + viewBox.w / 2;
+    const cy = viewBox.y + viewBox.h / 2;
     const newComp: CircuitComponent = {
       id,
       type,
       label: spec.shortName,
-      x: snap(380 + (Math.random() - 0.5) * 140),
-      y: snap(240 + (Math.random() - 0.5) * 100),
+      x: snap(cx + (Math.random() - 0.5) * 120),
+      y: snap(cy + (Math.random() - 0.5) * 80),
       config: structuredClone(spec.defaultConfig),
     };
-    setCircuit((c) => ({ ...c, components: [...c.components, newComp] }));
+    commitCircuit((c) => ({ ...c, components: [...c.components, newComp] }));
     setSelectedCompId(id);
     setSelectedConnId(null);
   };
@@ -169,9 +255,8 @@ export const App: React.FC = () => {
     id: string,
     patch: { label?: string; config?: Partial<ComponentConfig> }
   ) => {
-    setCircuit((c) => ({
-      ...c,
-      components: c.components.map((comp) =>
+    commitCircuit((c) => {
+      const nextComponents = c.components.map((comp) =>
         comp.id === id
           ? {
               ...comp,
@@ -181,12 +266,28 @@ export const App: React.FC = () => {
                 : comp.config,
             }
           : comp
-      ),
-    }));
+      );
+      const updated = nextComponents.find((comp) => comp.id === id);
+      if (!updated || !patch.config) {
+        return { ...c, components: nextComponents };
+      }
+      // Prune connections referencing ports that no longer exist after reconfiguration
+      const validPorts = new Set(getComponentPorts(updated).map((p) => p.id));
+      const nextConnections = c.connections.filter((cn) => {
+        if (cn.fromComp === id && !validPorts.has(cn.fromPort)) return false;
+        if (cn.toComp === id && !validPorts.has(cn.toPort)) return false;
+        return true;
+      });
+      return {
+        ...c,
+        components: nextComponents,
+        connections: nextConnections,
+      };
+    });
   };
 
   const handleDeleteComponent = (id: string) => {
-    setCircuit((c) => ({
+    commitCircuit((c) => ({
       ...c,
       components: c.components.filter((comp) => comp.id !== id),
       connections: c.connections.filter(
@@ -212,6 +313,7 @@ export const App: React.FC = () => {
     e: React.PointerEvent,
     comp: CircuitComponent
   ) => {
+    if (e.button === 1) return; // middle button reserved for pan
     e.stopPropagation();
     setSelectedCompId(comp.id);
     setSelectedConnId(null);
@@ -220,25 +322,89 @@ export const App: React.FC = () => {
       compId: comp.id,
       offsetX: pt.x - comp.x,
       offsetY: pt.y - comp.y,
+      startSnapshot: structuredClone(circuitRef.current),
+      moved: false,
+    };
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent) => {
+    if (e.button === 0) {
+      setSelectedCompId(null);
+      setSelectedConnId(null);
+      setWiringFrom(null);
+    }
+    panRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startVb: { ...viewBox },
     };
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent) => {
-    if (!dragRef.current) return;
-    const pt = clientToSvg(e.clientX, e.clientY);
-    const { compId, offsetX, offsetY } = dragRef.current;
-    const nx = snap(pt.x - offsetX);
-    const ny = snap(pt.y - offsetY);
-    setCircuit((c) => ({
-      ...c,
-      components: c.components.map((comp) =>
-        comp.id === compId ? { ...comp, x: nx, y: ny } : comp
-      ),
-    }));
+    if (dragRef.current) {
+      const pt = clientToSvg(e.clientX, e.clientY);
+      const { compId, offsetX, offsetY } = dragRef.current;
+      const nx = snap(pt.x - offsetX);
+      const ny = snap(pt.y - offsetY);
+      dragRef.current.moved = true;
+      setCircuit((c) => ({
+        ...c,
+        components: c.components.map((comp) =>
+          comp.id === compId ? { ...comp, x: nx, y: ny } : comp
+        ),
+      }));
+      return;
+    }
+    if (panRef.current && svgRef.current) {
+      const rect = svgRef.current.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dxPx = e.clientX - panRef.current.startClientX;
+      const dyPx = e.clientY - panRef.current.startClientY;
+      const scaleX = panRef.current.startVb.w / rect.width;
+      const scaleY = panRef.current.startVb.h / rect.height;
+      setViewBox({
+        ...panRef.current.startVb,
+        x: panRef.current.startVb.x - dxPx * scaleX,
+        y: panRef.current.startVb.y - dyPx * scaleY,
+      });
+    }
   };
 
   const handleCanvasPointerUp = () => {
+    if (dragRef.current?.moved) {
+      const snap0 = dragRef.current.startSnapshot;
+      setUndoStack((u) => [...u.slice(-(MAX_UNDO - 1)), snap0]);
+      setRedoStack([]);
+    }
     dragRef.current = null;
+    panRef.current = null;
+  };
+
+  const handleCanvasWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const zoomFactor = e.deltaY > 0 ? 1.12 : 0.89;
+    const pt = clientToSvg(e.clientX, e.clientY);
+    setViewBox((vb) => {
+      const nextW = Math.max(320, Math.min(2200, vb.w * zoomFactor));
+      const nextH = (nextW / DEFAULT_VIEWBOX.w) * DEFAULT_VIEWBOX.h;
+      const ratio = nextW / vb.w;
+      return {
+        x: pt.x - (pt.x - vb.x) * ratio,
+        y: pt.y - (pt.y - vb.y) * ratio,
+        w: nextW,
+        h: nextH,
+      };
+    });
+  };
+
+  const handleZoomBy = (factor: number) => {
+    setViewBox((vb) => {
+      const cx = vb.x + vb.w / 2;
+      const cy = vb.y + vb.h / 2;
+      const nextW = Math.max(320, Math.min(2200, vb.w * factor));
+      const nextH = (nextW / DEFAULT_VIEWBOX.w) * DEFAULT_VIEWBOX.h;
+      return { x: cx - nextW / 2, y: cy - nextH / 2, w: nextW, h: nextH };
+    });
   };
 
   const handlePortClick = (
@@ -255,6 +421,17 @@ export const App: React.FC = () => {
       setWiringFrom(null);
       return;
     }
+    const cFrom = circuit.components.find((c) => c.id === wiringFrom.compId);
+    const cTo = circuit.components.find((c) => c.id === compId);
+    if (
+      !cFrom ||
+      !cTo ||
+      isElectricComponent(cFrom.type) !== isElectricComponent(cTo.type)
+    ) {
+      // Prevent wiring pneumatic ports directly to electrical terminals
+      setWiringFrom(null);
+      return;
+    }
     const exists = circuit.connections.some(
       (cn) =>
         (cn.fromComp === wiringFrom.compId &&
@@ -267,7 +444,7 @@ export const App: React.FC = () => {
           cn.fromPort === portId)
     );
     if (!exists) {
-      setCircuit((c) => ({
+      commitCircuit((c) => ({
         ...c,
         connections: [
           ...c.connections,
@@ -284,20 +461,57 @@ export const App: React.FC = () => {
     setWiringFrom(null);
   };
 
-  const handleButtonDown = (comp: CircuitComponent) => {
-    if (comp.config.detent) {
-      setSimState((prev) => {
-        const cur = prev.compStates[comp.id]?.manualPressed ?? false;
-        return setManualButton(prev, comp.id, !cur);
-      });
-    } else {
-      setSimState((prev) => setManualButton(prev, comp.id, true));
+  const handleDoubleClickBody = (
+    e: React.MouseEvent,
+    comp: CircuitComponent
+  ) => {
+    e.stopPropagation();
+    if (isDirectionalValve(comp.type) || comp.type === 'cylinder-da') {
+      setSelectedCompId(comp.id);
+      setConfiguringCompId(comp.id);
     }
   };
 
-  const handleButtonUp = (comp: CircuitComponent) => {
-    if (!comp.config.detent) {
-      setSimState((prev) => setManualButton(prev, comp.id, false));
+  const handleButtonDown = (
+    comp: CircuitComponent,
+    side: 'left' | 'right' = 'left'
+  ) => {
+    const detent =
+      comp.type === 'elec-switch'
+        ? Boolean(comp.config.detent)
+        : isDetentSide(
+            side === 'left'
+              ? resolveValveConfig(comp).left
+              : resolveValveConfig(comp).right
+          );
+    if (detent) {
+      setSimState((prev) => {
+        const st = prev.compStates[comp.id];
+        const cur =
+          side === 'right'
+            ? Boolean(st?.manualRightPressed)
+            : Boolean(st?.manualPressed);
+        return setManualButton(prev, comp.id, !cur, side);
+      });
+    } else {
+      setSimState((prev) => setManualButton(prev, comp.id, true, side));
+    }
+  };
+
+  const handleButtonUp = (
+    comp: CircuitComponent,
+    side: 'left' | 'right' = 'left'
+  ) => {
+    const detent =
+      comp.type === 'elec-switch'
+        ? Boolean(comp.config.detent)
+        : isDetentSide(
+            side === 'left'
+              ? resolveValveConfig(comp).left
+              : resolveValveConfig(comp).right
+          );
+    if (!detent) {
+      setSimState((prev) => setManualButton(prev, comp.id, false, side));
     }
   };
 
@@ -351,6 +565,11 @@ export const App: React.FC = () => {
     [circuit.components, selectedCompId]
   );
 
+  const configuringComp = useMemo(
+    () => circuit.components.find((c) => c.id === configuringCompId) ?? null,
+    [circuit.components, configuringCompId]
+  );
+
   const cylinderLabels = useMemo(
     () =>
       circuit.components
@@ -393,9 +612,51 @@ export const App: React.FC = () => {
           <button type="button" className="btn" onClick={handleReset}>
             Reset
           </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleUndo}
+            disabled={undoStack.length === 0}
+            title="Undo (Ctrl+Z)"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleRedo}
+            disabled={redoStack.length === 0}
+            title="Redo (Ctrl+Y)"
+          >
+            Redo
+          </button>
         </div>
 
         <div className="toolbar-group">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => handleZoomBy(1.18)}
+            title="Zoom Out"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setViewBox(DEFAULT_VIEWBOX)}
+            title="Reset Zoom & Pan"
+          >
+            {Math.round((DEFAULT_VIEWBOX.w / viewBox.w) * 100)}%
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => handleZoomBy(0.84)}
+            title="Zoom In"
+          >
+            +
+          </button>
           <button
             type="button"
             className={`btn ${showDiagram ? 'btn-active' : ''}`}
@@ -413,21 +674,25 @@ export const App: React.FC = () => {
             Open
             <input type="file" accept=".json" onChange={handleLoadJson} hidden />
           </label>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            aria-label="Toggle color theme"
+          <select
+            aria-label="Color theme"
+            value={theme}
+            onChange={(e) =>
+              setTheme(e.target.value as 'light' | 'dark' | 'amoled')
+            }
+            className="preset-select"
           >
-            {theme === 'dark' ? 'Light' : 'Dark'}
-          </button>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="amoled">AMOLED</option>
+          </select>
         </div>
       </header>
 
       <div className="workspace">
         <aside className="palette">
-          <div className="panel-title">Components</div>
-          {PALETTE_ORDER.map((type) => {
+          <div className="panel-title">Pneumatics</div>
+          {PNEUMATIC_PALETTE.map((type) => {
             const spec = COMPONENT_SPECS[type];
             return (
               <button
@@ -436,7 +701,23 @@ export const App: React.FC = () => {
                 className="palette-item"
                 onClick={() => handleAddComponent(type)}
               >
-                {spec.name}
+                <PaletteIcon type={type} />
+                <span>{spec.name}</span>
+              </button>
+            );
+          })}
+          <div className="panel-title panel-title-spaced">Electrical (24V)</div>
+          {ELECTRIC_PALETTE.map((type) => {
+            const spec = COMPONENT_SPECS[type];
+            return (
+              <button
+                key={type}
+                type="button"
+                className="palette-item"
+                onClick={() => handleAddComponent(type)}
+              >
+                <PaletteIcon type={type} />
+                <span>{spec.name}</span>
               </button>
             );
           })}
@@ -451,15 +732,13 @@ export const App: React.FC = () => {
             )}
             <svg
               ref={svgRef}
-              viewBox="0 0 820 520"
+              viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
               className="schematic-svg"
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
-              onPointerDown={() => {
-                setSelectedCompId(null);
-                setSelectedConnId(null);
-                setWiringFrom(null);
-              }}
+              onPointerLeave={handleCanvasPointerUp}
+              onPointerDown={handleCanvasPointerDown}
+              onWheel={handleCanvasWheel}
             >
               <defs>
                 <pattern
@@ -475,7 +754,13 @@ export const App: React.FC = () => {
                   />
                 </pattern>
               </defs>
-              <rect width="820" height="520" fill="url(#pf-grid)" />
+              <rect
+                x={viewBox.x - 1000}
+                y={viewBox.y - 1000}
+                width={viewBox.w + 2000}
+                height={viewBox.h + 2000}
+                fill="url(#pf-grid)"
+              />
 
               {/* Connections (Pipes) */}
               {circuit.connections.map((conn) => {
@@ -488,12 +773,18 @@ export const App: React.FC = () => {
                 const pB = getPortWorldPos(cTo, conn.toPort);
                 if (!pA || !pB) return null;
 
-                const pressA =
-                  simState.portPressures[portKey(conn.fromComp, conn.fromPort)] ??
-                  0;
-                const pressB =
-                  simState.portPressures[portKey(conn.toComp, conn.toPort)] ?? 0;
-                const pressurized = Math.max(pressA, pressB) >= 1.8;
+                const isElec =
+                  isElectricComponent(cFrom.type) && isElectricComponent(cTo.type);
+                const kA = portKey(conn.fromComp, conn.fromPort);
+                const kB = portKey(conn.toComp, conn.toPort);
+                const pressA = simState.portPressures[kA] ?? 0;
+                const pressB = simState.portPressures[kB] ?? 0;
+                const pressurized = !isElec && Math.max(pressA, pressB) >= 1.8;
+                const energized =
+                  isElec &&
+                  Boolean(
+                    simState.energizedPorts?.[kA] || simState.energizedPorts?.[kB]
+                  );
                 const isSel = selectedConnId === conn.id;
                 const d = buildOrthogonalPath(pA, pB);
 
@@ -509,7 +800,9 @@ export const App: React.FC = () => {
                     <path d={d} className="pipe-hit" />
                     <path
                       d={d}
-                      className={`pipe ${pressurized ? 'is-pressurized' : ''} ${
+                      className={`${isElec ? 'wire' : 'pipe'} ${
+                        pressurized ? 'is-pressurized' : ''
+                      } ${energized ? 'is-energized' : ''} ${
                         isSel ? 'is-selected' : ''
                       }`}
                     />
@@ -524,10 +817,12 @@ export const App: React.FC = () => {
                   comp={comp}
                   runtime={simState.compStates[comp.id]}
                   portPressures={simState.portPressures}
+                  energizedPorts={simState.energizedPorts}
                   selected={selectedCompId === comp.id}
                   wiringFrom={wiringFrom}
                   running={running}
                   onPointerDownBody={handlePointerDownBody}
+                  onDoubleClickBody={handleDoubleClickBody}
                   onPortClick={handlePortClick}
                   onButtonDown={handleButtonDown}
                   onButtonUp={handleButtonUp}
@@ -547,12 +842,30 @@ export const App: React.FC = () => {
         <Inspector
           selected={selectedComp}
           runtime={selectedComp ? simState.compStates[selectedComp.id] : undefined}
+          portPressures={simState.portPressures}
           running={running}
           onUpdate={handleUpdateComponent}
           onDelete={handleDeleteComponent}
           onToggleManual={handleButtonDown}
+          onOpenConfigurator={(id) => setConfiguringCompId(id)}
         />
       </div>
+
+      {configuringComp && isDirectionalValve(configuringComp.type) && (
+        <ValveConfiguratorModal
+          comp={configuringComp}
+          onApply={handleUpdateComponent}
+          onClose={() => setConfiguringCompId(null)}
+        />
+      )}
+
+      {configuringComp && configuringComp.type === 'cylinder-da' && (
+        <CylinderConfiguratorModal
+          comp={configuringComp}
+          onApply={handleUpdateComponent}
+          onClose={() => setConfiguringCompId(null)}
+        />
+      )}
     </div>
   );
 };

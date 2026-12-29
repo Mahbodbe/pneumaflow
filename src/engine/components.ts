@@ -1,4 +1,5 @@
-import type { ComponentConfig, ComponentType, PortDef } from './types';
+import type { CircuitComponent, ComponentConfig, ComponentType, PortDef } from './types';
+import { getActiveValvePorts, isDirectionalValve } from './valveConfig';
 
 export interface ComponentSpec {
   type: ComponentType;
@@ -99,6 +100,45 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ],
     defaultConfig: {},
   },
+  'time-delay': {
+    type: 'time-delay',
+    name: 'Time Delay Valve',
+    shortName: 'Timer',
+    width: 96,
+    height: 68,
+    ports: [
+      { id: '2', label: '2', dx: 0, dy: -30, kind: 'power' },
+      { id: '1', label: '1', dx: 12, dy: 30, kind: 'power' },
+      { id: '3', label: '3', dx: -12, dy: 30, kind: 'exhaust' },
+      { id: '12', label: '12', dx: -46, dy: 6, kind: 'pilot' },
+    ],
+    defaultConfig: {
+      delaySeconds: 2.0,
+      normallyOpen: false,
+    },
+  },
+  'quick-exhaust': {
+    type: 'quick-exhaust',
+    name: 'Quick Exhaust Valve',
+    shortName: 'QEV',
+    width: 68,
+    height: 52,
+    ports: [
+      { id: '1', label: '1', dx: -32, dy: 0, kind: 'power' },
+      { id: '2', label: '2', dx: 0, dy: -24, kind: 'power' },
+      { id: '3', label: '3', dx: 0, dy: 24, kind: 'exhaust' },
+    ],
+    defaultConfig: {},
+  },
+  'pressure-gauge': {
+    type: 'pressure-gauge',
+    name: 'Pressure Gauge',
+    shortName: 'Gauge',
+    width: 48,
+    height: 54,
+    ports: [{ id: '1', label: '1', dx: 0, dy: 24, kind: 'power' }],
+    defaultConfig: {},
+  },
   'cylinder-da': {
     type: 'cylinder-da',
     name: 'Double-Acting Cylinder',
@@ -115,18 +155,110 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       limitEnd: 'a1',
     },
   },
+  'elec-24v': {
+    type: 'elec-24v',
+    name: '+24V DC Supply',
+    shortName: '+24V',
+    width: 44,
+    height: 40,
+    ports: [{ id: 'out', label: '+24V', dx: 0, dy: 18, kind: 'electric' }],
+    defaultConfig: {},
+  },
+  'elec-0v': {
+    type: 'elec-0v',
+    name: '0V Ground',
+    shortName: '0V',
+    width: 44,
+    height: 40,
+    ports: [{ id: 'in', label: '0V', dx: 0, dy: -18, kind: 'electric' }],
+    defaultConfig: {},
+  },
+  'elec-switch': {
+    type: 'elec-switch',
+    name: 'Pushbutton (NO/NC)',
+    shortName: 'S1',
+    width: 56,
+    height: 56,
+    ports: [
+      { id: 'top', label: '3', dx: 0, dy: -24, kind: 'electric' },
+      { id: 'bot', label: '4', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      contactType: 'NO',
+      detent: false,
+    },
+  },
+  'elec-contact': {
+    type: 'elec-contact',
+    name: 'Relay / Limit Contact',
+    shortName: 'K1',
+    width: 56,
+    height: 56,
+    ports: [
+      { id: 'top', label: '13', dx: 0, dy: -24, kind: 'electric' },
+      { id: 'bot', label: '14', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      contactType: 'NO',
+      linkTag: 'K1',
+    },
+  },
+  'elec-relay': {
+    type: 'elec-relay',
+    name: 'Relay Coil (K)',
+    shortName: 'K1',
+    width: 56,
+    height: 52,
+    ports: [
+      { id: 'A1', label: 'A1', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'A2', label: 'A2', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {
+      coilTag: 'K1',
+    },
+  },
+  'elec-solenoid': {
+    type: 'elec-solenoid',
+    name: 'Valve Solenoid (Y)',
+    shortName: 'Y1',
+    width: 56,
+    height: 52,
+    ports: [
+      { id: 'A1', label: 'A1', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'A2', label: 'A2', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {
+      coilTag: 'Y1',
+    },
+  },
 };
+
+export function isElectricComponent(type: ComponentType): boolean {
+  return type.startsWith('elec-');
+}
 
 export function portKey(compId: string, portId: string): string {
   return `${compId}:${portId}`;
 }
 
+export function getComponentPorts(
+  comp: Pick<CircuitComponent, 'type' | 'config'>
+): PortDef[] {
+  if (isDirectionalValve(comp.type)) {
+    return getActiveValvePorts(comp);
+  }
+  if (comp.type === 'cylinder-da' && comp.config.cylinderKind === 'single-acting') {
+    return [{ id: 'A', label: 'A', dx: -52, dy: 26, kind: 'power' }];
+  }
+  return COMPONENT_SPECS[comp.type].ports;
+}
+
 export function getPortWorldPos(
-  comp: { type: ComponentType; x: number; y: number },
+  comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y'>,
   portId: string
 ): { x: number; y: number } | null {
-  const spec = COMPONENT_SPECS[comp.type];
-  const port = spec.ports.find((p) => p.id === portId);
+  const ports = getComponentPorts(comp);
+  const port = ports.find((p) => p.id === portId);
   if (!port) return null;
   return { x: comp.x + port.dx, y: comp.y + port.dy };
 }

@@ -1,49 +1,64 @@
 import React from 'react';
-import { COMPONENT_SPECS, portKey } from '../engine/components';
+import { COMPONENT_SPECS, getComponentPorts, portKey } from '../engine/components';
 import type { CircuitComponent, ComponentRuntimeState } from '../engine/types';
+import { isDirectionalValve, resolveValveConfig } from '../engine/valveConfig';
+import { CylinderSvg } from './CylinderSvg';
+import { DirectionalValveSvg } from './DirectionalValveSvg';
 
 interface IsoSymbolProps {
   comp: CircuitComponent;
   runtime?: ComponentRuntimeState;
   portPressures: Record<string, number>;
+  energizedPorts?: Record<string, boolean>;
   selected: boolean;
   wiringFrom: { compId: string; portId: string } | null;
   running: boolean;
   onPointerDownBody: (e: React.PointerEvent, comp: CircuitComponent) => void;
+  onDoubleClickBody: (e: React.MouseEvent, comp: CircuitComponent) => void;
   onPortClick: (e: React.MouseEvent, compId: string, portId: string) => void;
-  onButtonDown: (comp: CircuitComponent) => void;
-  onButtonUp: (comp: CircuitComponent) => void;
+  onButtonDown: (comp: CircuitComponent, side: 'left' | 'right') => void;
+  onButtonUp: (comp: CircuitComponent, side: 'left' | 'right') => void;
 }
 
 export const IsoSymbol: React.FC<IsoSymbolProps> = ({
   comp,
   runtime,
   portPressures,
+  energizedPorts,
   selected,
   wiringFrom,
   running,
   onPointerDownBody,
+  onDoubleClickBody,
   onPortClick,
   onButtonDown,
   onButtonUp,
 }) => {
   const spec = COMPONENT_SPECS[comp.type];
-  const valvePos = runtime?.valvePos ?? 0;
-  const pressed = runtime?.manualPressed ?? false;
   const conflict = runtime?.signalConflict ?? false;
+  const isValve = isDirectionalValve(comp.type);
+  const resolvedValve = isValve ? resolveValveConfig(comp) : null;
+  const haloWidth =
+    resolvedValve?.body === '5/3'
+      ? 152
+      : resolvedValve?.body === '5/2' || resolvedValve?.body === '4/2'
+        ? 116
+        : spec.width;
+  const ports = getComponentPorts(comp);
 
   return (
     <g
       transform={`translate(${comp.x}, ${comp.y})`}
       className={`iso-comp ${selected ? 'is-selected' : ''} ${conflict ? 'is-conflict' : ''}`}
       onPointerDown={(e) => onPointerDownBody(e, comp)}
+      onDoubleClick={(e) => onDoubleClickBody(e, comp)}
     >
       {/* Selection halo */}
       {selected && (
         <rect
-          x={-spec.width / 2 - 6}
+          x={-haloWidth / 2 - 6}
           y={-spec.height / 2 - 6}
-          width={spec.width + 12}
+          width={haloWidth + 12}
           height={spec.height + 12}
           rx={8}
           className="selection-halo"
@@ -61,183 +76,17 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
-      {/* 3/2-WAY VALVE */}
-      {comp.type === 'valve-32' && (
-        <g>
-          {/* Left box (actuated pos=1) */}
-          <rect
-            x="-32"
-            y="-18"
-            width="32"
-            height="36"
-            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
-          />
-          {/* Right box (resting pos=0) */}
-          <rect
-            x="0"
-            y="-18"
-            width="32"
-            height="36"
-            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
-          />
-          {/* Left box arrows (1->2 open, 3 blocked for NC) */}
-          <line x1="-10" y1="14" x2="-16" y2="-12" className="iso-stroke-thin" />
-          <polygon points="-16,-14 -19,-7 -12,-9" className="iso-arrow" />
-          <line x1="-24" y1="14" x2="-24" y2="6" className="iso-stroke-thin" />
-          <line x1="-28" y1="6" x2="-20" y2="6" className="iso-stroke-thin" />
-
-          {/* Right box arrows (2->3 exhaust, 1 blocked for NC) */}
-          <line x1="16" y1="-12" x2="8" y2="12" className="iso-stroke-thin" />
-          <polygon points="8,14 13,8 6,6" className="iso-arrow" />
-          <line x1="22" y1="14" x2="22" y2="6" className="iso-stroke-thin" />
-          <line x1="18" y1="6" x2="26" y2="6" className="iso-stroke-thin" />
-
-          {/* Port stems */}
-          <line x1="0" y1="-18" x2="0" y2="-26" className="iso-stroke" />
-          <line x1="12" y1="18" x2="12" y2="26" className="iso-stroke" />
-          <line x1="-12" y1="18" x2="-12" y2="26" className="iso-stroke" />
-          {/* Exhaust triangle on port 3 */}
-          <polygon points="-12,26 -16,32 -8,32" className="iso-exhaust" />
-
-          {/* Right spring return */}
-          <polyline
-            points="32,0 35,-6 38,6 41,-6 44,6 47,0"
-            className="iso-stroke-thin"
-            fill="none"
-          />
-
-          {/* Left actuation symbol */}
-          {(comp.config.actuation32 ?? 'pushbutton') === 'pushbutton' && (
-            <g
-              className={`pushbutton-hit ${pressed ? 'is-pressed' : ''}`}
-              onPointerDown={(e) => {
-                if (running) {
-                  e.stopPropagation();
-                  onButtonDown(comp);
-                }
-              }}
-              onPointerUp={(e) => {
-                if (running) {
-                  e.stopPropagation();
-                  onButtonUp(comp);
-                }
-              }}
-              onPointerLeave={() => {
-                if (running && !comp.config.detent && pressed) {
-                  onButtonUp(comp);
-                }
-              }}
-            >
-              <rect
-                x="-52"
-                y="-14"
-                width="20"
-                height="28"
-                rx="4"
-                className={`iso-btn ${pressed ? 'is-pressed' : ''}`}
-              />
-              <line x1="-44" y1="0" x2="-32" y2="0" className="iso-stroke" />
-              <path d="M -44,-9 A 5,9 0 0 0 -44,9" className="iso-stroke" fill="none" />
-              {comp.config.detent && (
-                <circle cx="-42" cy="-10" r="2.2" className="iso-detent-dot" />
-              )}
-            </g>
-          )}
-          {comp.config.actuation32 === 'roller' && (
-            <g>
-              <line x1="-42" y1="0" x2="-32" y2="0" className="iso-stroke" />
-              <circle
-                cx="-45"
-                cy="0"
-                r="5"
-                className={`iso-stroke ${runtime?.rollerActive ? 'iso-fill-accent' : 'iso-fill-bg'}`}
-              />
-              <text x="-45" y="-10" textAnchor="middle" className="iso-tag">
-                {comp.config.rollerTarget || 'a?'}
-              </text>
-            </g>
-          )}
-          {comp.config.actuation32 === 'pilot' && (
-            <polygon points="-32,-7 -44,0 -32,7" className="iso-stroke iso-fill-bg" />
-          )}
-
-          <text x="0" y="42" textAnchor="middle" className="iso-label">
-            {comp.label}
-          </text>
-        </g>
-      )}
-
-      {/* 5/2-WAY VALVE */}
-      {comp.type === 'valve-52' && (
-        <g>
-          {/* Left box (pos=1: 1->4, 2->3) */}
-          <rect
-            x="-40"
-            y="-18"
-            width="40"
-            height="36"
-            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
-          />
-          {/* Right box (pos=0: 1->2, 4->5) */}
-          <rect
-            x="0"
-            y="-18"
-            width="40"
-            height="36"
-            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
-          />
-          {/* Left box flow symbols */}
-          <line x1="-20" y1="14" x2="-30" y2="-12" className="iso-stroke-thin" />
-          <polygon points="-31,-14 -33,-7 -26,-9" className="iso-arrow" />
-          <line x1="-10" y1="-12" x2="-26" y2="12" className="iso-stroke-thin" />
-          <polygon points="-27,14 -21,10 -27,6" className="iso-arrow" />
-
-          {/* Right box flow symbols */}
-          <line x1="20" y1="14" x2="30" y2="-12" className="iso-stroke-thin" />
-          <polygon points="31,-14 26,-9 33,-7" className="iso-arrow" />
-          <line x1="10" y1="-12" x2="26" y2="12" className="iso-stroke-thin" />
-          <polygon points="27,14 27,6 21,10" className="iso-arrow" />
-
-          {/* Port stems */}
-          <line x1="-16" y1="-18" x2="-16" y2="-26" className="iso-stroke" />
-          <line x1="16" y1="-18" x2="16" y2="-26" className="iso-stroke" />
-          <line x1="0" y1="18" x2="0" y2="26" className="iso-stroke" />
-          <line x1="-20" y1="18" x2="-20" y2="26" className="iso-stroke" />
-          <line x1="20" y1="18" x2="20" y2="26" className="iso-stroke" />
-          <polygon points="-20,26 -24,32 -16,32" className="iso-exhaust" />
-          <polygon points="20,26 16,32 24,32" className="iso-exhaust" />
-
-          {/* Left pilot 14 */}
-          <polygon points="-40,-7 -52,0 -40,7" className="iso-stroke iso-fill-bg" />
-          <text x="-46" y="-11" textAnchor="middle" className="iso-port-num">14</text>
-
-          {/* Right pilot 12 or Spring */}
-          {(comp.config.actuation52 ?? 'double-pilot') === 'double-pilot' ? (
-            <>
-              <polygon points="40,-7 52,0 40,7" className="iso-stroke iso-fill-bg" />
-              <text x="46" y="-11" textAnchor="middle" className="iso-port-num">12</text>
-            </>
-          ) : (
-            <polyline
-              points="40,0 43,-6 46,6 49,-6 52,6 55,0"
-              className="iso-stroke-thin"
-              fill="none"
-            />
-          )}
-
-          {conflict && (
-            <g transform="translate(0, -36)">
-              <rect x="-34" y="-9" width="68" height="16" rx="2" className="conflict-badge" />
-              <text x="0" y="2" textAnchor="middle" className="conflict-text">
-                CONFLICT
-              </text>
-            </g>
-          )}
-
-          <text x="0" y="42" textAnchor="middle" className="iso-label">
-            {comp.label}
-          </text>
-        </g>
+      {/* CONFIGURABLE DIRECTIONAL VALVES (2/2, 3/2, 4/2, 5/2, 5/3) */}
+      {resolvedValve && (
+        <DirectionalValveSvg
+          rv={resolvedValve}
+          label={comp.label}
+          runtime={runtime}
+          running={running}
+          comp={comp}
+          onButtonDown={onButtonDown}
+          onButtonUp={onButtonUp}
+        />
       )}
 
       {/* ONE-WAY FLOW CONTROL */}
@@ -286,99 +135,294 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
-      {/* DOUBLE-ACTING CYLINDER */}
-      {comp.type === 'cylinder-da' && (() => {
-        const pos = runtime?.position ?? 0;
-        const pA = runtime?.chamberA ?? 0;
-        const pB = runtime?.chamberB ?? 0;
-        const pistonX = -48 + pos * 62; // travels from -48 to +14 inside barrel (-62..+32)
-        const strokeBarX = 32;
+      {/* TIME DELAY VALVE (ISO 1219-1: reservoir + throttle + 3/2 valve) */}
+      {comp.type === 'time-delay' && (() => {
+        const prog = runtime?.timerProgress ?? 0;
+        const active = runtime?.valvePos === 1;
         return (
           <g>
-            {/* Limit switch ruler above rod */}
-            <line x1="36" y1="-24" x2="98" y2="-24" className="iso-ruler" />
-            {comp.config.limitStart && (
-              <g transform="translate(36, -24)">
-                <line x1="0" y1="-5" x2="0" y2="5" className="iso-stroke-thin" />
-                <text
-                  x="0"
-                  y="-9"
-                  textAnchor="middle"
-                  className={`iso-limit ${pos <= 0.03 ? 'is-active' : ''}`}
-                >
-                  {comp.config.limitStart}
-                </text>
-              </g>
-            )}
-            {comp.config.limitEnd && (
-              <g transform="translate(98, -24)">
-                <line x1="0" y1="-5" x2="0" y2="5" className="iso-stroke-thin" />
-                <text
-                  x="0"
-                  y="-9"
-                  textAnchor="middle"
-                  className={`iso-limit ${pos >= 0.97 ? 'is-active' : ''}`}
-                >
-                  {comp.config.limitEnd}
-                </text>
-              </g>
-            )}
-
-            {/* Chamber pressure shading */}
+            {/* Outer dashed functional enclosure */}
             <rect
-              x="-62"
-              y="-15"
-              width={Math.max(2, pistonX - -62)}
-              height="30"
-              className="iso-chamber-fill"
-              style={{ opacity: Math.min(0.45, (pA / 6) * 0.45) }}
+              x="-44"
+              y="-24"
+              width="88"
+              height="48"
+              rx="4"
+              className="iso-enclosure"
+            />
+            {/* 3/2 valve boxes on right half */}
+            <rect
+              x="-16"
+              y="-14"
+              width="24"
+              height="28"
+              className={`iso-box ${active ? 'iso-box-active' : ''}`}
             />
             <rect
-              x={pistonX + 8}
-              y="-15"
-              width={Math.max(2, strokeBarX - (pistonX + 8))}
-              height="30"
-              className="iso-chamber-fill"
-              style={{ opacity: Math.min(0.45, (pB / 6) * 0.45) }}
+              x="8"
+              y="-14"
+              width="24"
+              height="28"
+              className={`iso-box ${!active ? 'iso-box-active' : ''}`}
             />
-
-            {/* Barrel */}
-            <rect x="-62" y="-16" width="94" height="32" className="iso-box-clear" />
-
-            {/* Piston + Rod */}
-            <rect x={pistonX} y="-15" width="8" height="30" className="iso-piston" />
-            <rect x={pistonX + 8} y="-4" width={76} height="8" className="iso-rod" />
-            <rect x={pistonX + 84} y="-7" width="5" height="14" rx="1" className="iso-piston" />
-
+            {/* Left box arrow (1->2) */}
+            <line x1="-2" y1="10" x2="-6" y2="-8" className="iso-stroke-thin" />
+            <polygon points="-6,-10 -9,-4 -3,-6" className="iso-arrow" />
+            {/* Right box arrow (2->3) */}
+            <line x1="20" y1="-8" x2="15" y2="9" className="iso-stroke-thin" />
+            <polygon points="15,11 19,6 13,5" className="iso-arrow" />
+            {/* Spring on right */}
+            <polyline
+              points="32,0 35,-4 38,4 41,-4 43,0"
+              className="iso-stroke-thin"
+              fill="none"
+            />
+            {/* Air reservoir pill + live fill progress on left */}
+            <rect
+              x="-39"
+              y="-14"
+              width="16"
+              height="14"
+              rx="5"
+              className="iso-box"
+            />
+            {prog > 0.02 && (
+              <rect
+                x="-38"
+                y={-1 - prog * 12}
+                width="14"
+                height={prog * 12}
+                rx="3"
+                className="iso-chamber-fill"
+                style={{ opacity: 0.6 }}
+              />
+            )}
+            {/* Pilot line 12 -> reservoir -> valve */}
+            <line x1="-46" y1="6" x2="-31" y2="6" className="iso-stroke-thin" />
+            <line x1="-31" y1="6" x2="-31" y2="0" className="iso-stroke-thin" />
+            <line x1="-23" y1="-6" x2="-16" y2="-6" className="iso-stroke-thin" />
+            <text x="-31" y="18" textAnchor="middle" className="iso-tag">
+              {(comp.config.delaySeconds ?? 2).toFixed(1)}s
+            </text>
             {/* Port stems */}
-            <line x1="-52" y1="16" x2="-52" y2="26" className="iso-stroke" />
-            <line x1="24" y1="16" x2="24" y2="26" className="iso-stroke" />
+            <line x1="0" y1="-14" x2="0" y2="-30" className="iso-stroke" />
+            <line x1="12" y1="14" x2="12" y2="30" className="iso-stroke" />
+            <line x1="-12" y1="14" x2="-12" y2="30" className="iso-stroke" />
+            <polygon points="-12,30 -16,36 -8,36" className="iso-exhaust" />
+            <text x="0" y="47" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
 
-            <text x="-15" y="-22" textAnchor="middle" className="iso-label">
-              {comp.label} ({Math.round(pos * 100)}%)
+      {/* QUICK EXHAUST VALVE */}
+      {comp.type === 'quick-exhaust' && (
+        <g>
+          <rect x="-24" y="-18" width="48" height="36" rx="4" className="iso-box" />
+          {/* Internal seat + diaphragm V */}
+          <line x1="-32" y1="0" x2="-10" y2="0" className="iso-stroke" />
+          <line x1="0" y1="-24" x2="0" y2="-4" className="iso-stroke" />
+          <line x1="0" y1="8" x2="0" y2="24" className="iso-stroke" />
+          <polyline points="-10,-6 -4,0 -10,6" className="iso-stroke-thin" fill="none" />
+          <circle cx="0" cy="2" r="4.5" className="iso-stroke-thin iso-fill-bg" />
+          <polygon points="0,24 -4,30 4,30" className="iso-exhaust" />
+          <text x="0" y="41" textAnchor="middle" className="iso-label">
+            {comp.label}
+          </text>
+        </g>
+      )}
+
+      {/* PRESSURE GAUGE (MANOMETER) */}
+      {comp.type === 'pressure-gauge' && (() => {
+        const bar = portPressures[portKey(comp.id, '1')] ?? 0;
+        // Needle rotates from -130 deg (0 bar) to +130 deg (10 bar)
+        const angleDeg = -130 + Math.min(10, Math.max(0, bar)) * 26;
+        return (
+          <g>
+            <line x1="0" y1="14" x2="0" y2="24" className="iso-stroke" />
+            <circle cx="0" cy="-2" r="16" className="iso-box" />
+            <g transform={`translate(0, -2) rotate(${angleDeg})`}>
+              <line x1="0" y1="3" x2="0" y2="-11" className="iso-gauge-needle" />
+            </g>
+            <circle cx="0" cy="-2" r="2" className="iso-arrow" />
+            <text x="0" y="-23" textAnchor="middle" className="iso-tag">
+              {bar.toFixed(1)} bar
+            </text>
+            <text x="0" y="38" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* CYLINDER (Double-Acting or Single-Acting) */}
+      {comp.type === 'cylinder-da' && (
+        <CylinderSvg
+          config={comp.config}
+          label={comp.label}
+          runtime={runtime}
+        />
+      )}
+
+      {/* ELECTRICAL: +24V DC SUPPLY */}
+      {comp.type === 'elec-24v' && (
+        <g>
+          <line x1="-16" y1="0" x2="16" y2="0" className="elec-rail-24" />
+          <line x1="0" y1="0" x2="0" y2="18" className="elec-rail-24" />
+          <text x="0" y="-6" textAnchor="middle" className="elec-tag-24">
+            +24V
+          </text>
+        </g>
+      )}
+
+      {/* ELECTRICAL: 0V GROUND */}
+      {comp.type === 'elec-0v' && (
+        <g>
+          <line x1="0" y1="-18" x2="0" y2="0" className="iso-stroke" />
+          <line x1="-16" y1="0" x2="16" y2="0" className="iso-stroke" />
+          <text x="0" y="14" textAnchor="middle" className="iso-label">
+            0V
+          </text>
+        </g>
+      )}
+
+      {/* ELECTRICAL: PUSHBUTTON / DETENT SWITCH (NO / NC) */}
+      {comp.type === 'elec-switch' && (() => {
+        const isNC = comp.config.contactType === 'NC';
+        const pressed = runtime?.manualPressed ?? false;
+        const closed = isNC ? !pressed : pressed;
+        return (
+          <g
+            className="pushbutton-hit"
+            onPointerDown={(e) => {
+              if (running) {
+                e.stopPropagation();
+                onButtonDown(comp, 'left');
+              }
+            }}
+            onPointerUp={(e) => {
+              if (running) {
+                e.stopPropagation();
+                onButtonUp(comp, 'left');
+              }
+            }}
+            onPointerLeave={() => {
+              if (running && !comp.config.detent && pressed) {
+                onButtonUp(comp, 'left');
+              }
+            }}
+          >
+            {/* Invisible hit area */}
+            <rect x="-24" y="-20" width="48" height="40" fill="transparent" />
+            {/* Vertical terminals */}
+            <line x1="0" y1="-24" x2="0" y2="-10" className="iso-stroke" />
+            <line x1="0" y1="10" x2="0" y2="24" className="iso-stroke" />
+            {/* NC stationary bar */}
+            {isNC && <line x1="0" y1="-10" x2="6" y2="-10" className="iso-stroke" />}
+            {/* Moving contact blade */}
+            <line
+              x1="0"
+              y1="10"
+              x2={closed ? (isNC ? 3 : 0) : -9}
+              y2="-10"
+              className={closed ? 'elec-blade-closed' : 'iso-stroke'}
+            />
+            {/* Pushbutton actuator stem on left */}
+            <line
+              x1="-18"
+              y1="0"
+              x2={closed ? -2 : -5}
+              y2="0"
+              className="iso-stroke-thin"
+              strokeDasharray="2 2"
+            />
+            <line x1="-18" y1="-7" x2="-18" y2="7" className="iso-stroke" />
+            <line x1="-22" y1="-7" x2="-18" y2="-7" className="iso-stroke" />
+            <line x1="-22" y1="7" x2="-18" y2="7" className="iso-stroke" />
+            {comp.config.detent && (
+              <circle cx="-18" cy="-11" r="2.2" className="iso-detent-dot" />
+            )}
+            <text x="12" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: RELAY / LIMIT SWITCH CONTACT (NO / NC) */}
+      {comp.type === 'elec-contact' && (() => {
+        const isNC = comp.config.contactType === 'NC';
+        const closed = runtime?.energized ?? isNC;
+        return (
+          <g>
+            <line x1="0" y1="-24" x2="0" y2="-10" className="iso-stroke" />
+            <line x1="0" y1="10" x2="0" y2="24" className="iso-stroke" />
+            {isNC && <line x1="0" y1="-10" x2="6" y2="-10" className="iso-stroke" />}
+            <line
+              x1="0"
+              y1="10"
+              x2={closed ? (isNC ? 3 : 0) : -9}
+              y2="-10"
+              className={closed ? 'elec-blade-closed' : 'iso-stroke'}
+            />
+            <text x="10" y="4" textAnchor="start" className="elec-tag-label">
+              {comp.config.linkTag || comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: RELAY COIL (K1, K2...) */}
+      {comp.type === 'elec-relay' && (() => {
+        const on = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-11" className="iso-stroke" />
+            <line x1="0" y1="11" x2="0" y2="22" className="iso-stroke" />
+            <rect
+              x="-16"
+              y="-11"
+              width="32"
+              height="22"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            <text x="0" y="4" textAnchor="middle" className="iso-label">
+              {comp.config.coilTag || comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: VALVE SOLENOID COIL (Y1, Y2...) */}
+      {comp.type === 'elec-solenoid' && (() => {
+        const on = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-11" className="iso-stroke" />
+            <line x1="0" y1="11" x2="0" y2="22" className="iso-stroke" />
+            <rect
+              x="-16"
+              y="-11"
+              width="32"
+              height="22"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            <line x1="-11" y1="11" x2="-3" y2="-11" className="iso-stroke-thin" />
+            <text x="5" y="4" textAnchor="middle" className="iso-label">
+              {comp.config.coilTag || comp.label}
             </text>
           </g>
         );
       })()}
 
       {/* PORTS */}
-      {spec.ports.map((port) => {
-        if (
-          comp.type === 'valve-52' &&
-          (comp.config.actuation52 ?? 'double-pilot') === 'single-pilot' &&
-          port.id === '12'
-        ) {
-          return null;
-        }
-        if (
-          comp.type === 'valve-32' &&
-          (comp.config.actuation32 ?? 'pushbutton') !== 'pilot' &&
-          port.id === '12'
-        ) {
-          return null;
-        }
-        const pressure = portPressures[portKey(comp.id, port.id)] ?? 0;
-        const pressurized = pressure >= 1.8;
+      {ports.map((port) => {
+        const pk = portKey(comp.id, port.id);
+        const isElectric = port.kind === 'electric';
+        const pressure = isElectric ? 0 : (portPressures[pk] ?? 0);
+        const pressurized = !isElectric && pressure >= 1.8;
+        const energized = isElectric && Boolean(energizedPorts?.[pk]);
         const isWireStart =
           wiringFrom?.compId === comp.id && wiringFrom?.portId === port.id;
 
@@ -393,11 +437,13 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
             <circle
               r={isWireStart ? 6.5 : 4.5}
               className={`iso-port ${pressurized ? 'is-pressurized' : ''} ${
-                isWireStart ? 'is-wiring' : ''
-              }`}
+                energized ? 'is-energized' : ''
+              } ${isWireStart ? 'is-wiring' : ''}`}
             />
             <title>
-              Port {port.label}: {pressure.toFixed(1)} bar
+              {isElectric
+                ? `Terminal ${port.label}: ${energized ? '24V' : '0V / Open'}`
+                : `Port ${port.label}: ${pressure.toFixed(1)} bar`}
             </title>
           </g>
         );
