@@ -66,7 +66,30 @@ export const Inspector: React.FC<InspectorProps> = ({
   onOpenConfigurator,
 }) => {
   if (!selected) {
-    return null;
+    return (
+      <aside className="inspector inspector-empty">
+        <div className="panel-title">Inspector</div>
+        {running && (
+          <div className="running-lock-banner">Running — Pause to edit</div>
+        )}
+        <div className="telemetry-box">
+          <div className="inspector-hint">
+            Select a component to view live telemetry or edit properties.
+          </div>
+          <div className="inspector-hint">
+            Pause &amp; double-click valves or cylinders to configure.
+          </div>
+        </div>
+        <div className="telemetry-box">
+          <div><strong>Shortcuts (Paused)</strong></div>
+          <div><code>R</code> — Rotate 90°</div>
+          <div><code>Ctrl+D</code> — Duplicate</div>
+          <div><code>Del</code> — Delete</div>
+          <div><code>F</code> — Fit to view</div>
+          <div><code>Ctrl+Z/Y</code> — Undo / Redo</div>
+        </div>
+      </aside>
+    );
   }
 
   const spec = COMPONENT_SPECS[selected.type];

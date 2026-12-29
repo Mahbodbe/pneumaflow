@@ -107,6 +107,25 @@ export function resolveValveConfig(comp: Pick<CircuitComponent, 'type' | 'config
   };
 }
 
+export type SideActuatorSlot = 'pneumaticElectric' | 'mechanical' | 'manual' | 'spring';
+
+export function getSideActuatorSlots(side: ValveSideConfig): SideActuatorSlot[] {
+  const slots: SideActuatorSlot[] = [];
+  if (side.pneumaticElectric !== 'none') slots.push('pneumaticElectric');
+  if (side.mechanical !== 'none') slots.push('mechanical');
+  if (side.manual !== 'none') slots.push('manual');
+  if (side.springReturn) slots.push('spring');
+  return slots;
+}
+
+export function getSideSlotY(slotIndex: number, totalSlots: number): number {
+  if (totalSlots <= 1) return 0;
+  if (totalSlots === 2) return slotIndex === 0 ? -9 : 9;
+  if (totalSlots === 3) return (slotIndex - 1) * 12;
+  // 4 slots distributed evenly along valve edge [-18..+18]
+  return -13.5 + slotIndex * 9;
+}
+
 export function getActiveValvePorts(comp: Pick<CircuitComponent, 'type' | 'config'>): PortDef[] {
   const rv = resolveValveConfig(comp);
   const ports: PortDef[] = [];
@@ -156,21 +175,26 @@ export function getActiveValvePorts(comp: Pick<CircuitComponent, 'type' | 'confi
 
   const pilotOffset = rv.body === '5/3' ? 72 : rv.body === '5/2' || rv.body === '4/2' ? 54 : 44;
 
+  const leftSlots = getSideActuatorSlots(rv.left);
+  const rightSlots = getSideActuatorSlots(rv.right);
+
   if (rv.left.pneumaticElectric === 'pilot') {
+    const idx = leftSlots.indexOf('pneumaticElectric');
     ports.push({
       id: rv.leftPilotPortId,
       label: rv.leftPilotPortId,
       dx: -pilotOffset,
-      dy: rv.left.springReturn ? -9 : 0,
+      dy: getSideSlotY(idx, leftSlots.length),
       kind: 'pilot',
     });
   }
   if (rv.right.pneumaticElectric === 'pilot') {
+    const idx = rightSlots.indexOf('pneumaticElectric');
     ports.push({
       id: rv.rightPilotPortId,
       label: rv.rightPilotPortId,
       dx: pilotOffset,
-      dy: rv.right.springReturn ? -9 : 0,
+      dy: getSideSlotY(idx, rightSlots.length),
       kind: 'pilot',
     });
   }
