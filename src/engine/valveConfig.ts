@@ -161,7 +161,7 @@ export function getActiveValvePorts(comp: Pick<CircuitComponent, 'type' | 'confi
       id: rv.leftPilotPortId,
       label: rv.leftPilotPortId,
       dx: -pilotOffset,
-      dy: 0,
+      dy: rv.left.springReturn ? -9 : 0,
       kind: 'pilot',
     });
   }
@@ -170,7 +170,7 @@ export function getActiveValvePorts(comp: Pick<CircuitComponent, 'type' | 'confi
       id: rv.rightPilotPortId,
       label: rv.rightPilotPortId,
       dx: pilotOffset,
-      dy: 0,
+      dy: rv.right.springReturn ? -9 : 0,
       kind: 'pilot',
     });
   }

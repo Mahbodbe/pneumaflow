@@ -36,20 +36,30 @@ function renderSideActuation(
 ) {
   const dir = side === 'left' ? -1 : 1;
   const elements: React.ReactNode[] = [];
+  const hasOther =
+    cfg.pneumaticElectric !== 'none' ||
+    cfg.mechanical !== 'none' ||
+    cfg.manual !== 'none';
+  const splitRows = cfg.springReturn && hasOther;
+  const mainY = splitRows ? -9 : 0;
+  const springY = splitRows ? 10 : 0;
+  const springAmp = splitRows ? 4.5 : 6;
+  const btnHalfH = splitRows ? 8 : 14;
   let cursor = edgeX;
 
   // 1. Pneumatic Pilot or Solenoid (directly adjacent to valve body)
   if (cfg.pneumaticElectric === 'pilot') {
     const tipX = cursor + dir * 13;
+    const h = splitRows ? 5.5 : 7;
     elements.push(
-      <g key={`${side}-pilot`}>
+      <g key={`${side}-pilot`} transform={`translate(0, ${mainY})`}>
         <polygon
-          points={`${cursor},-7 ${tipX},0 ${cursor},7`}
+          points={`${cursor},${-h} ${tipX},0 ${cursor},${h}`}
           className="iso-stroke iso-fill-bg"
         />
         <text
           x={cursor + dir * 6.5}
-          y="-11"
+          y={-h - 4}
           textAnchor="middle"
           className="iso-port-num"
         >
@@ -60,26 +70,27 @@ function renderSideActuation(
     cursor += dir * 14;
   } else if (cfg.pneumaticElectric === 'solenoid') {
     const x0 = dir === -1 ? cursor - 16 : cursor;
+    const h = splitRows ? 6.5 : 8;
     elements.push(
-      <g key={`${side}-solenoid`}>
+      <g key={`${side}-solenoid`} transform={`translate(0, ${mainY})`}>
         <rect
           x={x0}
-          y="-8"
+          y={-h}
           width="16"
-          height="16"
+          height={h * 2}
           className="iso-stroke iso-fill-bg"
         />
         <line
           x1={x0 + 3}
-          y1="8"
+          y1={h}
           x2={x0 + 13}
-          y2="-8"
+          y2={-h}
           className="iso-stroke-thin"
         />
         {cfg.solenoidLabel && (
           <text
             x={x0 + 8}
-            y="-12"
+            y={-h - 4}
             textAnchor="middle"
             className="iso-tag"
           >
@@ -91,15 +102,16 @@ function renderSideActuation(
     cursor += dir * 16;
   }
 
-  // 2. Spring return
+  // 2. Spring return (attached directly to valve edge on lower half when combined with another actuator)
   if (cfg.springReturn) {
+    const sx = edgeX;
     const pts = [
-      `${cursor},0`,
-      `${cursor + dir * 3},-6`,
-      `${cursor + dir * 6},6`,
-      `${cursor + dir * 9},-6`,
-      `${cursor + dir * 12},6`,
-      `${cursor + dir * 15},0`,
+      `${sx},${springY}`,
+      `${sx + dir * 3},${springY - springAmp}`,
+      `${sx + dir * 6},${springY + springAmp}`,
+      `${sx + dir * 9},${springY - springAmp}`,
+      `${sx + dir * 12},${springY + springAmp}`,
+      `${sx + dir * 15},${springY}`,
     ].join(' ');
     elements.push(
       <polyline
@@ -109,7 +121,9 @@ function renderSideActuation(
         fill="none"
       />
     );
-    cursor += dir * 15;
+    if (!splitRows) {
+      cursor += dir * 15;
+    }
   }
 
   // 3. Mechanical (roller, idle-roller, plunger)
@@ -118,15 +132,15 @@ function renderSideActuation(
     if (cfg.mechanical === 'roller') {
       const cx = stemEnd + dir * 4;
       elements.push(
-        <g key={`${side}-mech`}>
+        <g key={`${side}-mech`} transform={`translate(0, ${mainY})`}>
           <line x1={cursor} y1="0" x2={stemEnd} y2="0" className="iso-stroke" />
           <circle
             cx={cx}
             cy="0"
-            r="5"
+            r={splitRows ? 4 : 5}
             className={`iso-stroke ${opts.rollerActive ? 'iso-fill-accent' : 'iso-fill-bg'}`}
           />
-          <text x={cx} y="-10" textAnchor="middle" className="iso-tag">
+          <text x={cx} y="-9" textAnchor="middle" className="iso-tag">
             {cfg.rollerTarget || 'a?'}
           </text>
         </g>
@@ -136,7 +150,7 @@ function renderSideActuation(
       const kneeX = cursor + dir * 7;
       const cx = kneeX + dir * 5;
       elements.push(
-        <g key={`${side}-mech`}>
+        <g key={`${side}-mech`} transform={`translate(0, ${mainY})`}>
           <polyline
             points={`${cursor},0 ${kneeX},0 ${cx},-6`}
             className="iso-stroke"
@@ -145,10 +159,10 @@ function renderSideActuation(
           <circle
             cx={cx}
             cy="-6"
-            r="4.5"
+            r="4"
             className={`iso-stroke ${opts.rollerActive ? 'iso-fill-accent' : 'iso-fill-bg'}`}
           />
-          <text x={cx} y="-15" textAnchor="middle" className="iso-tag">
+          <text x={cx} y="-14" textAnchor="middle" className="iso-tag">
             {cfg.rollerTarget || 'a?'}
           </text>
         </g>
@@ -156,17 +170,17 @@ function renderSideActuation(
       cursor += dir * 18;
     } else if (cfg.mechanical === 'plunger') {
       elements.push(
-        <g key={`${side}-mech`}>
+        <g key={`${side}-mech`} transform={`translate(0, ${mainY})`}>
           <line x1={cursor} y1="0" x2={stemEnd} y2="0" className="iso-stroke" />
           <line
             x1={stemEnd}
-            y1="-8"
+            y1={splitRows ? -6 : -8}
             x2={stemEnd}
-            y2="8"
+            y2={splitRows ? 6 : 8}
             className="iso-stroke"
           />
           {cfg.rollerTarget && (
-            <text x={stemEnd} y="-12" textAnchor="middle" className="iso-tag">
+            <text x={stemEnd} y="-11" textAnchor="middle" className="iso-tag">
               {cfg.rollerTarget}
             </text>
           )}
@@ -181,6 +195,7 @@ function renderSideActuation(
     const isDetent = isDetentSide(cfg);
     const boxX = dir === -1 ? cursor - 20 : cursor;
     const stemEnd = cursor + dir * 12;
+    const arcHalfH = splitRows ? 6 : 9;
     const interactive = Boolean(
       opts.running && opts.comp && opts.onButtonDown && opts.onButtonUp
     );
@@ -188,6 +203,7 @@ function renderSideActuation(
     elements.push(
       <g
         key={`${side}-manual`}
+        transform={`translate(0, ${mainY})`}
         className={`pushbutton-hit ${opts.pressed ? 'is-pressed' : ''}`}
         onPointerDown={(e) => {
           if (interactive && opts.comp && opts.onButtonDown) {
@@ -209,9 +225,9 @@ function renderSideActuation(
       >
         <rect
           x={boxX}
-          y="-14"
+          y={-btnHalfH}
           width="20"
-          height="28"
+          height={btnHalfH * 2}
           rx="4"
           className={`iso-btn ${opts.pressed ? 'is-pressed' : ''}`}
         />
@@ -222,15 +238,15 @@ function renderSideActuation(
             <path
               d={
                 dir === -1
-                  ? `M ${stemEnd},-9 A 5,9 0 0 0 ${stemEnd},9`
-                  : `M ${stemEnd},-9 A 5,9 0 0 1 ${stemEnd},9`
+                  ? `M ${stemEnd},${-arcHalfH} A 4.5,${arcHalfH} 0 0 0 ${stemEnd},${arcHalfH}`
+                  : `M ${stemEnd},${-arcHalfH} A 4.5,${arcHalfH} 0 0 1 ${stemEnd},${arcHalfH}`
               }
               className="iso-stroke"
               fill="none"
             />
             {cfg.manual === 'detent-button' && (
               <polyline
-                points={`${cursor + dir * 4},-3 ${cursor + dir * 6.5},-6 ${cursor + dir * 9},-3`}
+                points={`${cursor + dir * 4},-2.5 ${cursor + dir * 6.5},-5 ${cursor + dir * 9},-2.5`}
                 className="iso-stroke-thin"
                 fill="none"
               />
@@ -243,15 +259,15 @@ function renderSideActuation(
             <line x1={cursor} y1="0" x2={cursor + dir * 7} y2="0" className="iso-stroke" />
             <line
               x1={cursor + dir * 7}
-              y1="6"
+              y1={splitRows ? 4 : 6}
               x2={cursor + dir * 15}
-              y2="-9"
+              y2={splitRows ? -6 : -9}
               className="iso-stroke"
             />
             <circle
               cx={cursor + dir * 15}
-              cy="-9"
-              r="2.6"
+              cy={splitRows ? -6 : -9}
+              r={splitRows ? 2.2 : 2.6}
               className="iso-stroke iso-fill-bg"
             />
           </>
@@ -261,7 +277,7 @@ function renderSideActuation(
           <>
             <line x1={cursor} y1="0" x2={cursor + dir * 9} y2="0" className="iso-stroke" />
             <polyline
-              points={`${cursor + dir * 9},-7 ${cursor + dir * 15},5 ${cursor + dir * 11},8`}
+              points={`${cursor + dir * 9},${splitRows ? -5 : -7} ${cursor + dir * 15},${splitRows ? 3.5 : 5} ${cursor + dir * 11},${splitRows ? 5.5 : 8}`}
               className="iso-stroke"
               fill="none"
             />
