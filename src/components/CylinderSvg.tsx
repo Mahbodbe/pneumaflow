@@ -16,21 +16,26 @@ export const CylinderSvg: React.FC<CylinderSvgProps> = ({
   label,
   runtime,
 }) => {
-  const isSingle = config.cylinderKind === 'single-acting';
+  const kind = config.cylinderKind ?? 'double-acting';
+  const isSingleExt = kind === 'single-acting';
+  const isSingleRet = kind === 'single-acting-ret';
+  const isSingle = isSingleExt || isSingleRet;
+  const hasSpring = isSingle && config.springReturn !== false;
+  const throughRod = !isSingle && Boolean(config.throughRod);
   const cushioning = Boolean(config.cushioning);
-  const pos = runtime?.position ?? config.initialPosition ?? 0;
-  const pA = runtime?.chamberA ?? 0;
-  const pB = isSingle ? 0 : (runtime?.chamberB ?? 0);
+  const pos = runtime?.position ?? config.initialPosition ?? (isSingleRet && hasSpring ? 1 : 0);
+  const pA = isSingleRet ? 0 : (runtime?.chamberA ?? 0);
+  const pB = isSingleExt ? 0 : (runtime?.chamberB ?? 0);
   const pistonX = -48 + pos * 62; // travels from -48 to +14 inside barrel (-62..+32)
   const strokeBarX = 32;
   const limits = resolveCylinderLimits({ config });
   const posPct = pos * 100;
 
-  // Build spring coils inside rod-side chamber for single-acting cylinder
+  // Build spring coils inside rod-side (ext) or cap-side (ret) chamber when springReturn is enabled
   const springPath = (() => {
-    if (!isSingle) return '';
-    const startX = pistonX + 8;
-    const endX = strokeBarX - 1;
+    if (!hasSpring) return '';
+    const startX = isSingleExt ? pistonX + 8 : -61;
+    const endX = isSingleExt ? strokeBarX - 1 : pistonX;
     const span = Math.max(8, endX - startX);
     const coils = 5;
     const step = span / (coils * 2);
@@ -71,15 +76,17 @@ export const CylinderSvg: React.FC<CylinderSvgProps> = ({
       )}
 
       {/* Chamber pressure shading */}
-      <rect
-        x="-62"
-        y="-15"
-        width={Math.max(2, pistonX - -62)}
-        height="30"
-        className="iso-chamber-fill"
-        style={{ opacity: Math.min(0.45, (pA / 6) * 0.45) }}
-      />
-      {!isSingle && (
+      {!isSingleRet && (
+        <rect
+          x="-62"
+          y="-15"
+          width={Math.max(2, pistonX - -62)}
+          height="30"
+          className="iso-chamber-fill"
+          style={{ opacity: Math.min(0.45, (pA / 6) * 0.45) }}
+        />
+      )}
+      {!isSingleExt && (
         <rect
           x={pistonX + 8}
           y="-15"
@@ -93,8 +100,8 @@ export const CylinderSvg: React.FC<CylinderSvgProps> = ({
       {/* Barrel */}
       <rect x="-62" y="-16" width="94" height="32" className="iso-box-clear" />
 
-      {/* Internal return spring for Single-Acting */}
-      {isSingle && (
+      {/* Internal return spring for Single-Acting when enabled */}
+      {hasSpring && (
         <polyline
           points={springPath}
           className="iso-stroke-thin"
@@ -122,6 +129,11 @@ export const CylinderSvg: React.FC<CylinderSvgProps> = ({
         </>
       )}
 
+      {/* Through-rod left extension */}
+      {throughRod && (
+        <rect x={pistonX - 38} y="-4" width={38} height="8" className="iso-rod" />
+      )}
+
       {/* Piston + Rod */}
       <rect x={pistonX} y="-15" width="8" height="30" className="iso-piston" />
       <rect x={pistonX + 8} y="-4" width={76} height="8" className="iso-rod" />
@@ -135,11 +147,14 @@ export const CylinderSvg: React.FC<CylinderSvgProps> = ({
       />
 
       {/* Port stems */}
-      <line x1="-52" y1="16" x2="-52" y2="26" className="iso-stroke" />
-      {!isSingle ? (
+      {!isSingleRet ? (
+        <line x1="-52" y1="16" x2="-52" y2="26" className="iso-stroke" />
+      ) : (
+        <polygon points="-52,16 -56,23 -48,23" className="iso-exhaust" />
+      )}
+      {!isSingleExt ? (
         <line x1="24" y1="16" x2="24" y2="26" className="iso-stroke" />
       ) : (
-        /* Vent triangle on rod side for single-acting */
         <polygon points="24,16 20,23 28,23" className="iso-exhaust" />
       )}
 

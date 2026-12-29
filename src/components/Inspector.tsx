@@ -7,7 +7,9 @@ import type {
   ComponentRuntimeState,
   ContactType,
   LampColor,
+  LogicGateKind,
   RotationDeg,
+  SensorKind,
   ThrottleDirection,
   TimerMode,
   ValveSideConfig,
@@ -644,6 +646,7 @@ export const Inspector: React.FC<InspectorProps> = ({
             <span>Note Text</span>
             <input
               type="text"
+              disabled={running}
               value={selected.config.noteText ?? ''}
               onChange={(e) =>
                 onUpdate(selected.id, {
@@ -657,6 +660,7 @@ export const Inspector: React.FC<InspectorProps> = ({
             <span>Font Size: {selected.config.fontSize ?? 13}px</span>
             <input
               type="range"
+              disabled={running}
               min={10}
               max={24}
               step={1}
@@ -668,6 +672,191 @@ export const Inspector: React.FC<InspectorProps> = ({
               }
             />
           </label>
+        </>
+      )}
+
+      {(selected.type === 'air-frl' || selected.type === 'pressure-regulator') && (
+        <label className="field">
+          <span>
+            Regulated Pressure: {(selected.config.regulatedBar ?? (selected.type === 'air-frl' ? 6 : 4)).toFixed(1)} bar
+          </span>
+          <input
+            type="range"
+            disabled={running}
+            min={0.5}
+            max={10}
+            step={0.5}
+            value={selected.config.regulatedBar ?? (selected.type === 'air-frl' ? 6 : 4)}
+            onChange={(e) =>
+              onUpdate(selected.id, { config: { regulatedBar: Number(e.target.value) } })
+            }
+          />
+        </label>
+      )}
+
+      {selected.type === 'air-reservoir' && (
+        <>
+          <label className="field">
+            <span>Tank Volume: {(selected.config.tankVolume ?? 1.5).toFixed(1)} L</span>
+            <input
+              type="range"
+              disabled={running}
+              min={0.5}
+              max={5.0}
+              step={0.5}
+              value={selected.config.tankVolume ?? 1.5}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { tankVolume: Number(e.target.value) } })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Stored Pressure: <strong>{(runtime?.tankPressure ?? 0).toFixed(2)} bar</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'throttle-valve' && (
+        <label className="field">
+          <span>Opening: {Math.round((selected.config.opening ?? 0.3) * 100)}%</span>
+          <input
+            type="range"
+            disabled={running}
+            min={5}
+            max={100}
+            step={1}
+            value={Math.round((selected.config.opening ?? 0.3) * 100)}
+            onChange={(e) =>
+              onUpdate(selected.id, { config: { opening: Number(e.target.value) / 100 } })
+            }
+          />
+        </label>
+      )}
+
+      {selected.type === 'flow-meter' && (
+        <div className="telemetry-box">
+          <div>Flow Rate: <strong>{(runtime?.flowLpm ?? 0).toFixed(1)} L/min</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'air-motor' && (
+        <div className="telemetry-box">
+          <div>Speed: <strong>{Math.round(runtime?.motorRpm ?? 0)} rpm</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'vacuum-gen' && (
+        <div className="telemetry-box">
+          <div>Vacuum Cup: <strong>{runtime?.energized ? 'Gripping (-0.8 bar)' : 'Released'}</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'elec-changeover' && (
+        <>
+          <label className="field">
+            <span>Linked Tag (e.g. K1, a1, T1)</span>
+            <input
+              type="text"
+              disabled={running}
+              value={selected.config.linkTag ?? ''}
+              onChange={(e) => onUpdate(selected.id, { config: { linkTag: e.target.value } })}
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Active Path: <strong>{runtime?.energized ? 'COM → NO (14)' : 'COM → NC (12)'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'elec-proximity' && (
+        <>
+          <label className="field">
+            <span>Target Limit / Tag (e.g. a1)</span>
+            <input
+              type="text"
+              disabled={running}
+              value={selected.config.linkTag ?? ''}
+              onChange={(e) => onUpdate(selected.id, { config: { linkTag: e.target.value } })}
+            />
+          </label>
+          <label className="field">
+            <span>Sensor Type</span>
+            <select
+              disabled={running}
+              value={selected.config.sensorKind ?? 'magnetic'}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { sensorKind: e.target.value as SensorKind } })
+              }
+            >
+              <option value="magnetic">Magnetic Reed</option>
+              <option value="inductive">Inductive</option>
+              <option value="capacitive">Capacitive</option>
+              <option value="optical">Optical</option>
+            </select>
+          </label>
+          <div className="telemetry-box">
+            <div>Output (BK): <strong>{runtime?.energized ? 'HIGH (24V)' : 'LOW (0V)'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'elec-buzzer' && (
+        <div className="telemetry-box">
+          <div>Buzzer: <strong>{runtime?.energized ? 'ACTIVE (24V)' : 'Silent'}</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'logic-gate' && (
+        <>
+          <label className="field">
+            <span>Gate Function</span>
+            <select
+              disabled={running}
+              value={selected.config.gateKind ?? 'AND'}
+              onChange={(e) => {
+                const gk = e.target.value as LogicGateKind;
+                onUpdate(selected.id, { label: gk, config: { gateKind: gk } });
+              }}
+            >
+              <option value="AND">AND (&amp;)</option>
+              <option value="OR">OR (≥1)</option>
+              <option value="NOT">NOT (1○)</option>
+              <option value="NAND">NAND (&amp;○)</option>
+              <option value="NOR">NOR (≥1○)</option>
+              <option value="XOR">XOR (=1)</option>
+            </select>
+          </label>
+          <div className="telemetry-box">
+            <div>Output Q: <strong>{runtime?.logicOut ? 'HIGH (1 / 24V)' : 'LOW (0)'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'logic-rs' && (
+        <div className="telemetry-box">
+          <div>Latch Q: <strong>{runtime?.logicOut ? 'SET (1 / 24V)' : 'RESET (0)'}</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'logic-clock' && (
+        <>
+          <label className="field">
+            <span>Period: {(selected.config.periodSeconds ?? 2).toFixed(1)} s</span>
+            <input
+              type="range"
+              disabled={running}
+              min={0.4}
+              max={10}
+              step={0.2}
+              value={selected.config.periodSeconds ?? 2}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { periodSeconds: Number(e.target.value) } })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Clock Q: <strong>{runtime?.logicOut ? 'HIGH (1 / 24V)' : 'LOW (0)'}</strong></div>
+          </div>
         </>
       )}
 

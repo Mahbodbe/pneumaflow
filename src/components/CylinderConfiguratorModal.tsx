@@ -27,6 +27,12 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
   const [cylinderKind, setCylinderKind] = useState<CylinderKind>(
     comp.config.cylinderKind ?? 'double-acting'
   );
+  const [springReturn, setSpringReturn] = useState<boolean>(
+    comp.config.springReturn !== false
+  );
+  const [throughRod, setThroughRod] = useState<boolean>(
+    Boolean(comp.config.throughRod)
+  );
   const [cushioning, setCushioning] = useState(Boolean(comp.config.cushioning));
   const [loadBar, setLoadBar] = useState(comp.config.loadBar ?? 0);
   const [initialPosition, setInitialPosition] = useState(
@@ -47,6 +53,8 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
   const previewConfig: ComponentConfig = {
     ...comp.config,
     cylinderKind,
+    springReturn,
+    throughRod,
     cushioning,
     loadBar,
     initialPosition: initialPosition / 100,
@@ -90,6 +98,8 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
       label: label.trim() || comp.label,
       config: {
         cylinderKind,
+        springReturn,
+        throughRod,
         cushioning,
         loadBar,
         initialPosition: initialPosition / 100,
@@ -166,10 +176,34 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
             className="vc-chip"
             onClick={() => {
               setCylinderKind('single-acting');
+              setSpringReturn(true);
               setCushioning(false);
             }}
           >
-            Single-Acting (Spring Return)
+            Single-Acting (Spring)
+          </button>
+          <button
+            type="button"
+            className="vc-chip"
+            onClick={() => {
+              setCylinderKind('single-acting');
+              setSpringReturn(false);
+              setLoadBar(1.5);
+              setCushioning(false);
+            }}
+          >
+            Single-Acting (Load Return)
+          </button>
+          <button
+            type="button"
+            className="vc-chip"
+            onClick={() => {
+              setCylinderKind('single-acting-ret');
+              setSpringReturn(true);
+              setInitialPosition(100);
+            }}
+          >
+            Single-Acting (Retraction)
           </button>
           <button
             type="button"
@@ -204,7 +238,14 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
                 className={`vc-seg-btn ${cylinderKind === 'single-acting' ? 'is-active' : ''}`}
                 onClick={() => setCylinderKind('single-acting')}
               >
-                Single-Acting (Spring)
+                Single (Ext)
+              </button>
+              <button
+                type="button"
+                className={`vc-seg-btn ${cylinderKind === 'single-acting-ret' ? 'is-active' : ''}`}
+                onClick={() => setCylinderKind('single-acting-ret')}
+              >
+                Single (Ret)
               </button>
             </div>
           </div>
@@ -228,14 +269,36 @@ export const CylinderConfiguratorModal: React.FC<CylinderConfiguratorModalProps>
           </label>
         </div>
 
-        <label className="field-check">
-          <input
-            type="checkbox"
-            checked={cushioning}
-            onChange={(e) => setCushioning(e.target.checked)}
-          />
-          <span>End-Position Cushioning (Soft Deceleration)</span>
-        </label>
+        <div className="vc-body-row">
+          {cylinderKind !== 'double-acting' && (
+            <label className="field-check">
+              <input
+                type="checkbox"
+                checked={springReturn}
+                onChange={(e) => setSpringReturn(e.target.checked)}
+              />
+              <span>Spring Return (uncheck for external load return)</span>
+            </label>
+          )}
+          {cylinderKind === 'double-acting' && (
+            <label className="field-check">
+              <input
+                type="checkbox"
+                checked={throughRod}
+                onChange={(e) => setThroughRod(e.target.checked)}
+              />
+              <span>Through-Rod (Double-Ended)</span>
+            </label>
+          )}
+          <label className="field-check">
+            <input
+              type="checkbox"
+              checked={cushioning}
+              onChange={(e) => setCushioning(e.target.checked)}
+            />
+            <span>End-Position Cushioning</span>
+          </label>
+        </div>
 
         {/* Mechanical Parameters */}
         <div className="vc-sides-grid">

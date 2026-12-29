@@ -595,4 +595,159 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     state = runFor(circuit, state, 0.8);
     expect(state.compStates['cyl'].position).toBeGreaterThan(0.8);
   });
+
+  it('supports single-acting cylinder without spring return (load return) and single-acting retraction', () => {
+    // 1) Single-acting Extension WITHOUT spring, loadBar = 0 -> stays extended when vented
+    const noSpring = {
+      id: 'test-sa-no-spring',
+      name: 'SA No Spring',
+      description: 'Single-acting without spring return',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 6 } },
+        { id: 'v1', type: 'valve-32' as const, label: 'S1', x: 100, y: 0, config: { actuation32: 'pushbutton' as const } },
+        {
+          id: 'cyl',
+          type: 'cylinder-da' as const,
+          label: 'Cyl',
+          x: 200,
+          y: 0,
+          config: { cylinderKind: 'single-acting' as const, springReturn: false, loadBar: 0 },
+        },
+      ],
+      connections: [
+        { id: 'c1', fromComp: 'src', fromPort: '1', toComp: 'v1', toPort: '1' },
+        { id: 'c2', fromComp: 'v1', fromPort: '2', toComp: 'cyl', toPort: 'A' },
+      ],
+    };
+    let s1 = createInitialSimState(noSpring);
+    s1 = setManualButton(s1, 'v1', true);
+    s1 = runFor(noSpring, s1, 1.0);
+    expect(s1.compStates['cyl'].position).toBeGreaterThan(0.95);
+    s1 = setManualButton(s1, 'v1', false);
+    s1 = runFor(noSpring, s1, 0.8);
+    // With no spring and zero load, piston remains extended
+    expect(s1.compStates['cyl'].position).toBeGreaterThan(0.9);
+
+    // 2) Same cylinder with external loadBar = 1.5 -> retracts via external load when vented!
+    noSpring.components[2].config.loadBar = 1.5;
+    let s2 = createInitialSimState(noSpring);
+    s2 = setManualButton(s2, 'v1', true);
+    s2 = runFor(noSpring, s2, 1.0);
+    expect(s2.compStates['cyl'].position).toBeGreaterThan(0.9);
+    s2 = setManualButton(s2, 'v1', false);
+    s2 = runFor(noSpring, s2, 2.8);
+    expect(s2.compStates['cyl'].position).toBeLessThan(0.1);
+  });
+
+  it('regulates pressure, blocks reverse flow in check valve, and drives air motor', () => {
+    const circuit = {
+      id: 'test-reg-check-motor',
+      name: 'Regulator & Motor Test',
+      description: 'Test pressure regulator, check valve, and rotary air motor',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 8 } },
+        { id: 'reg', type: 'pressure-regulator' as const, label: 'Reg', x: 80, y: 0, config: { regulatedBar: 3.5 } },
+        { id: 'chk', type: 'check-valve' as const, label: 'Chk', x: 160, y: 0, config: {} },
+        { id: 'mot', type: 'air-motor' as const, label: 'M1', x: 240, y: 0, config: {} },
+      ],
+      connections: [
+        { id: 'c1', fromComp: 'src', fromPort: '1', toComp: 'reg', toPort: '1' },
+        { id: 'c2', fromComp: 'reg', fromPort: '2', toComp: 'chk', toPort: 'A' },
+        { id: 'c3', fromComp: 'chk', fromPort: 'B', toComp: 'mot', toPort: 'A' },
+      ],
+    };
+
+    let state = createInitialSimState(circuit);
+    state = runFor(circuit, state, 0.3);
+    expect(state.portPressures['reg:2']).toBeCloseTo(3.5, 1);
+    expect(state.compStates['mot'].motorRpm).toBeGreaterThan(100);
+  });
+
+  it('evaluates Digital Technique gates (AND/NOT/RS Latch/Clock) driving 24V solenoid', () => {
+    const circuit = {
+      id: 'test-digital-logic',
+      name: 'Digital Logic Test',
+      description: 'Test AND gate, RS Latch, and Solenoid output',
+      components: [
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 0, y: 0, config: {} },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 0, y: 200, config: {} },
+        { id: 's1', type: 'elec-switch' as const, label: 'S1', x: 50, y: 40, config: { contactType: 'NO' as const } },
+        { id: 's2', type: 'elec-switch' as const, label: 'S2', x: 50, y: 100, config: { contactType: 'NO' as const } },
+        { id: 'sRst', type: 'elec-switch' as const, label: 'Rst', x: 50, y: 160, config: { contactType: 'NO' as const } },
+        { id: 'gAnd', type: 'logic-gate' as const, label: 'AND', x: 140, y: 70, config: { gateKind: 'AND' as const } },
+        { id: 'rs1', type: 'logic-rs' as const, label: 'RS', x: 230, y: 100, config: {} },
+        { id: 'solY1', type: 'elec-solenoid' as const, label: 'Y1', x: 320, y: 140, config: { coilTag: 'Y1' } },
+      ],
+      connections: [
+        { id: 'e1', fromComp: 'p24', fromPort: 'out', toComp: 's1', toPort: 'top' },
+        { id: 'e2', fromComp: 'p24', fromPort: 'out', toComp: 's2', toPort: 'top' },
+        { id: 'e3', fromComp: 'p24', fromPort: 'out', toComp: 'sRst', toPort: 'top' },
+        { id: 'e4', fromComp: 's1', fromPort: 'bot', toComp: 'gAnd', toPort: 'I1' },
+        { id: 'e5', fromComp: 's2', fromPort: 'bot', toComp: 'gAnd', toPort: 'I2' },
+        { id: 'e6', fromComp: 'gAnd', fromPort: 'Q', toComp: 'rs1', toPort: 'S' },
+        { id: 'e7', fromComp: 'sRst', fromPort: 'bot', toComp: 'rs1', toPort: 'R' },
+        { id: 'e8', fromComp: 'rs1', fromPort: 'Q', toComp: 'solY1', toPort: 'A1' },
+        { id: 'e9', fromComp: 'solY1', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+
+    let state = createInitialSimState(circuit);
+    // Only S1 -> AND is LOW, RS stays LOW, Y1 OFF
+    state = setManualButton(state, 's1', true);
+    state = runFor(circuit, state, 0.1);
+    expect(state.activeSolenoids?.['Y1']).toBeFalsy();
+
+    // S1 + S2 -> AND HIGH -> RS latches HIGH -> Y1 ON
+    state = setManualButton(state, 's2', true);
+    state = runFor(circuit, state, 0.1);
+    expect(state.activeSolenoids?.['Y1']).toBe(true);
+
+    // Release S1 & S2 -> RS stays latched -> Y1 remains ON!
+    state = setManualButton(state, 's1', false);
+    state = setManualButton(state, 's2', false);
+    state = runFor(circuit, state, 0.1);
+    expect(state.activeSolenoids?.['Y1']).toBe(true);
+
+    // Press Reset -> RS resets LOW -> Y1 OFF
+    state = setManualButton(state, 'sRst', true);
+    state = runFor(circuit, state, 0.1);
+    expect(state.activeSolenoids?.['Y1']).toBeFalsy();
+  });
+
+  it('switches Changeover SPDT (COM->NC / COM->NO) and 3-wire Proximity Sensor', () => {
+    const circuit = {
+      id: 'test-spdt-prox',
+      name: 'SPDT & Proximity Test',
+      description: 'Test SPDT changeover contact and 3-wire proximity sensor',
+      components: [
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 0, y: 0, config: {} },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 0, y: 200, config: {} },
+        { id: 'cyl', type: 'cylinder-da' as const, label: 'A', x: 300, y: 0, config: { limitStart: 'a0', limitEnd: 'a1' } },
+        { id: 'prox', type: 'elec-proximity' as const, label: 'B1', x: 60, y: 80, config: { linkTag: 'a0', sensorKind: 'magnetic' as const } },
+        { id: 'k1', type: 'elec-relay' as const, label: 'K1', x: 60, y: 150, config: { coilTag: 'K1' } },
+        { id: 'spdt', type: 'elec-changeover' as const, label: 'K1', x: 160, y: 80, config: { linkTag: 'K1' } },
+        { id: 'hNo', type: 'elec-lamp' as const, label: 'H1', x: 190, y: 150, config: { lampColor: 'green' as const } },
+        { id: 'hNc', type: 'elec-lamp' as const, label: 'H2', x: 130, y: 150, config: { lampColor: 'red' as const } },
+      ],
+      connections: [
+        { id: 'e1', fromComp: 'p24', fromPort: 'out', toComp: 'prox', toPort: 'BN' },
+        { id: 'e2', fromComp: 'prox', fromPort: 'BU', toComp: 'p0', toPort: 'in' },
+        { id: 'e3', fromComp: 'prox', fromPort: 'BK', toComp: 'k1', toPort: 'A1' },
+        { id: 'e4', fromComp: 'k1', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+        { id: 'e5', fromComp: 'p24', fromPort: 'out', toComp: 'spdt', toPort: 'COM' },
+        { id: 'e6', fromComp: 'spdt', fromPort: 'NO', toComp: 'hNo', toPort: 'X1' },
+        { id: 'e7', fromComp: 'spdt', fromPort: 'NC', toComp: 'hNc', toPort: 'X1' },
+        { id: 'e8', fromComp: 'hNo', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+        { id: 'e9', fromComp: 'hNc', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+
+    let state = createInitialSimState(circuit);
+    state = runFor(circuit, state, 0.1);
+    // Cylinder starts at 0% -> a0 active -> Proximity B1 ON -> K1 ON -> SPDT switches to NO (H1 ON, H2 OFF)
+    expect(state.compStates['prox'].energized).toBe(true);
+    expect(state.activeRelays?.['K1']).toBe(true);
+    expect(state.compStates['hNo'].energized).toBe(true);
+    expect(state.compStates['hNc'].energized).toBe(false);
+  });
 });

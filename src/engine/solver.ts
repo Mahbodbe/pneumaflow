@@ -46,7 +46,14 @@ export function createInitialSimState(circuit: Circuit): SimState {
       rollerActive: false,
       rollerRightActive: false,
       signalConflict: false,
-      position: comp.type === 'cylinder-da' ? (comp.config.initialPosition ?? 0) : 0,
+      position:
+        comp.type === 'cylinder-da'
+          ? (comp.config.initialPosition ??
+            (comp.config.cylinderKind === 'single-acting-ret' &&
+            comp.config.springReturn !== false
+              ? 1
+              : 0))
+          : 0,
       velocity: 0,
       chamberA: 0,
       chamberB: 0,
@@ -56,6 +63,11 @@ export function createInitialSimState(circuit: Circuit): SimState {
       prevCountInput: false,
       energized: false,
       coilPowered: false,
+      logicOut: false,
+      flowLpm: 0,
+      motorAngle: 0,
+      motorRpm: 0,
+      tankPressure: 0,
     };
   }
 
@@ -132,7 +144,14 @@ export function stepSimulation(
           rollerActive: false,
           rollerRightActive: false,
           signalConflict: false,
-          position: comp.type === 'cylinder-da' ? (comp.config.initialPosition ?? 0) : 0,
+          position:
+            comp.type === 'cylinder-da'
+              ? (comp.config.initialPosition ??
+                (comp.config.cylinderKind === 'single-acting-ret' &&
+                comp.config.springReturn !== false
+                  ? 1
+                  : 0))
+              : 0,
           velocity: 0,
           chamberA: 0,
           chamberB: 0,
@@ -142,6 +161,11 @@ export function stepSimulation(
           prevCountInput: false,
           energized: false,
           coilPowered: false,
+          logicOut: false,
+          flowLpm: 0,
+          motorAngle: 0,
+          motorRpm: 0,
+          tankPressure: 0,
         };
     if (!isElectricComponent(comp.type)) {
       for (const port of getComponentPorts(comp)) {
@@ -193,16 +217,36 @@ export function stepSimulation(
       }
     }
 
-    // 1b. Solve 24V / 0V Electrical Control Circuit (3 passes for self-latching & relay chains)
+    // 1b. Solve 24V / 0V Electrical & Digital Logic Circuit (5 passes for chains & latching)
     if (hasElectric) {
-      const seeds24: string[] = [];
+      const subTime = prevState.time + (s + 1) * subDt;
+      const baseSeeds24: string[] = [];
       const seeds0: string[] = [];
       for (const comp of circuit.components) {
-        if (comp.type === 'elec-24v') seeds24.push(portKey(comp.id, 'out'));
+        if (comp.type === 'elec-24v') baseSeeds24.push(portKey(comp.id, 'out'));
         else if (comp.type === 'elec-0v') seeds0.push(portKey(comp.id, 'in'));
+        else if (comp.type === 'logic-clock') {
+          const period = Math.max(0.2, comp.config.periodSeconds ?? 2.0);
+          const high = (subTime % period) < period / 2;
+          compStates[comp.id].logicOut = high;
+          compStates[comp.id].energized = high;
+        }
       }
 
-      for (let pass = 0; pass < 3; pass++) {
+      const TOTAL_PASSES = 5;
+      for (let pass = 0; pass < TOTAL_PASSES; pass++) {
+        const seeds24 = [...baseSeeds24];
+        for (const comp of circuit.components) {
+          if (
+            (comp.type === 'logic-gate' ||
+              comp.type === 'logic-rs' ||
+              comp.type === 'logic-clock') &&
+            compStates[comp.id].logicOut
+          ) {
+            seeds24.push(portKey(comp.id, 'Q'));
+          }
+        }
+
         const eAdj = new Map<string, string[]>();
         const addEEdge = (a: string, b: string) => {
           if (!eAdj.has(a)) eAdj.set(a, []);
@@ -211,7 +255,7 @@ export function stepSimulation(
           eAdj.get(b)!.push(a);
         };
 
-        // Electric wires
+        // Electric & digital wires
         for (const conn of circuit.connections) {
           const cf = compById.get(conn.fromComp);
           const ct = compById.get(conn.toComp);
@@ -223,7 +267,7 @@ export function stepSimulation(
           }
         }
 
-        // Closed switches and contacts
+        // Closed switches, contacts, changeover SPDT
         for (const comp of circuit.components) {
           const st = compStates[comp.id];
           if (comp.type === 'elec-switch') {
@@ -234,7 +278,6 @@ export function stepSimulation(
               addEEdge(portKey(comp.id, 'top'), portKey(comp.id, 'bot'));
             }
           } else if (comp.type === 'elec-estop') {
-            // Emergency Stop is always latching NC: closed until pressed
             const closed = !st.manualPressed;
             st.energized = closed;
             if (closed) {
@@ -249,6 +292,19 @@ export function stepSimulation(
             if (closed) {
               addEEdge(portKey(comp.id, 'top'), portKey(comp.id, 'bot'));
             }
+          } else if (comp.type === 'elec-changeover') {
+            const tag = comp.config.linkTag?.trim() ?? '';
+            const triggered = Boolean(tag && (activeRelays[tag] || activeLimits[tag]));
+            st.energized = triggered;
+            if (triggered) {
+              addEEdge(portKey(comp.id, 'COM'), portKey(comp.id, 'NO'));
+            } else {
+              addEEdge(portKey(comp.id, 'COM'), portKey(comp.id, 'NC'));
+            }
+          } else if (comp.type === 'elec-proximity') {
+            if (st.energized) {
+              addEEdge(portKey(comp.id, 'BN'), portKey(comp.id, 'BK'));
+            }
           }
         }
 
@@ -257,6 +313,8 @@ export function stepSimulation(
 
         const nextRelays: Record<string, boolean> = {};
         const nextSolenoids: Record<string, boolean> = {};
+        const isLastPass = pass === TOTAL_PASSES - 1;
+
         for (const comp of circuit.components) {
           if (comp.type === 'elec-relay' || comp.type === 'elec-solenoid') {
             const kA1 = portKey(comp.id, 'A1');
@@ -271,6 +329,14 @@ export function stepSimulation(
               if (comp.type === 'elec-relay') nextRelays[tag] = true;
               else nextSolenoids[tag] = true;
             }
+          } else if (comp.type === 'elec-proximity') {
+            const kBN = portKey(comp.id, 'BN');
+            const kBU = portKey(comp.id, 'BU');
+            const powered = reach24.has(kBN) && reach0.has(kBU);
+            const tag = comp.config.linkTag?.trim() ?? '';
+            const sensed = Boolean(tag && (activeLimits[tag] || activeRelays[tag]));
+            compStates[comp.id].coilPowered = powered;
+            compStates[comp.id].energized = powered && sensed;
           } else if (comp.type === 'elec-timer') {
             const st = compStates[comp.id];
             const kA1 = portKey(comp.id, 'A1');
@@ -282,7 +348,7 @@ export function stepSimulation(
             const mode = comp.config.timerMode ?? 'TON';
             const delay = Math.max(0.1, comp.config.delaySeconds ?? 2.0);
 
-            if (pass === 2) {
+            if (isLastPass) {
               let elapsed = st.timerElapsed ?? 0;
               if (mode === 'TON') {
                 if (powered) {
@@ -293,7 +359,6 @@ export function stepSimulation(
                   st.energized = false;
                 }
               } else {
-                // TOF (Off-Delay): output turns ON immediately on power, holds for delay after power-off
                 if (powered) {
                   elapsed = delay;
                   st.energized = true;
@@ -328,7 +393,7 @@ export function stepSimulation(
             st.coilPowered = countPowered;
             const preset = Math.max(1, Math.round(comp.config.counterPreset ?? 3));
 
-            if (pass === 2) {
+            if (isLastPass) {
               let count = st.counterValue ?? 0;
               if (resetPowered) {
                 count = 0;
@@ -344,7 +409,7 @@ export function stepSimulation(
             if (st.energized && tag) {
               nextRelays[tag] = true;
             }
-          } else if (comp.type === 'elec-lamp') {
+          } else if (comp.type === 'elec-lamp' || comp.type === 'elec-buzzer') {
             const kX1 = portKey(comp.id, 'X1');
             const kX2 = portKey(comp.id, 'X2');
             const lit =
@@ -352,12 +417,33 @@ export function stepSimulation(
               (reach24.has(kX2) && reach0.has(kX1));
             compStates[comp.id].energized = lit;
             compStates[comp.id].coilPowered = lit;
+          } else if (comp.type === 'logic-gate') {
+            const gate = comp.config.gateKind ?? 'AND';
+            const in1 = reach24.has(portKey(comp.id, 'I1'));
+            const in2 = reach24.has(portKey(comp.id, 'I2'));
+            let out = false;
+            if (gate === 'AND') out = in1 && in2;
+            else if (gate === 'OR') out = in1 || in2;
+            else if (gate === 'NOT') out = !in1;
+            else if (gate === 'NAND') out = !(in1 && in2);
+            else if (gate === 'NOR') out = !(in1 || in2);
+            else if (gate === 'XOR') out = in1 !== in2;
+            compStates[comp.id].logicOut = out;
+            compStates[comp.id].energized = out;
+          } else if (comp.type === 'logic-rs') {
+            const setIn = reach24.has(portKey(comp.id, 'S'));
+            const rstIn = reach24.has(portKey(comp.id, 'R'));
+            let out = Boolean(compStates[comp.id].logicOut);
+            if (rstIn) out = false;
+            else if (setIn) out = true;
+            compStates[comp.id].logicOut = out;
+            compStates[comp.id].energized = out;
           }
         }
         activeRelays = nextRelays;
         activeSolenoids = nextSolenoids;
 
-        if (pass === 2) {
+        if (isLastPass) {
           energizedPorts = {};
           for (const k of reach24) {
             energizedPorts[k] = true;
@@ -632,14 +718,71 @@ export function stepSimulation(
         // Realistic quadratic orifice conductance: at 6% opening -> strong throttling
         const g = isThrottled ? 18 * (0.001 + 0.999 * opening * opening) : 24;
         addEdge(kA, kB, g);
-      } else if (comp.type === 'cylinder-da') {
-        // Connect ports to virtual internal chamber pressure nodes
+      } else if (comp.type === 'throttle-valve') {
         const kA = portKey(comp.id, 'A');
-        const cA = `${comp.id}:__chA`;
-        fixedNodes.set(cA, st.chamberA);
-        addEdge(kA, cA, 12.0);
-
-        if (comp.config.cylinderKind !== 'single-acting') {
+        const kB = portKey(comp.id, 'B');
+        const opening = Math.max(0.01, Math.min(1, comp.config.opening ?? 0.3));
+        const g = 18 * (0.001 + 0.999 * opening * opening);
+        addEdge(kA, kB, g);
+      } else if (comp.type === 'check-valve') {
+        const kA = portKey(comp.id, 'A');
+        const kB = portKey(comp.id, 'B');
+        const pA = pressures[kA] ?? 0;
+        const pB = pressures[kB] ?? 0;
+        if (pA >= pB) {
+          addEdge(kA, kB, 28);
+        }
+      } else if (comp.type === 'flow-meter') {
+        const k1 = portKey(comp.id, '1');
+        const k2 = portKey(comp.id, '2');
+        addEdge(k1, k2, 42);
+      } else if (comp.type === 'air-motor') {
+        const kA = portKey(comp.id, 'A');
+        const kB = portKey(comp.id, 'B');
+        const hasConnA = circuit.connections.some(
+          (cn) =>
+            (cn.fromComp === comp.id && cn.fromPort === 'A') ||
+            (cn.toComp === comp.id && cn.toPort === 'A')
+        );
+        const hasConnB = circuit.connections.some(
+          (cn) =>
+            (cn.fromComp === comp.id && cn.fromPort === 'B') ||
+            (cn.toComp === comp.id && cn.toPort === 'B')
+        );
+        if (!hasConnA) fixedNodes.set(kA, 0);
+        if (!hasConnB) fixedNodes.set(kB, 0);
+        addEdge(kA, kB, 8);
+      } else if (comp.type === 'vacuum-gen') {
+        const k1 = portKey(comp.id, '1');
+        const k3 = portKey(comp.id, '3');
+        fixedNodes.set(k3, 0);
+        const p1 = pressures[k1] ?? 0;
+        st.energized = p1 >= 2.5;
+        addEdge(k1, k3, 10);
+      } else if (comp.type === 'air-reservoir') {
+        const k1 = portKey(comp.id, '1');
+        const cT = `${comp.id}:__tank`;
+        fixedNodes.set(cT, st.tankPressure ?? 0);
+        addEdge(k1, cT, 16);
+      } else if (comp.type === 'air-frl' || comp.type === 'pressure-regulator') {
+        const k1 = portKey(comp.id, '1');
+        const k2 = portKey(comp.id, '2');
+        const p1 = pressures[k1] ?? 0;
+        const reg = Math.max(0.5, comp.config.regulatedBar ?? (comp.type === 'air-frl' ? 6.0 : 4.0));
+        if (p1 > 0.1) {
+          fixedNodes.set(k2, Math.min(p1, reg));
+        } else {
+          addEdge(k1, k2, 24);
+        }
+      } else if (comp.type === 'cylinder-da') {
+        const kind = comp.config.cylinderKind ?? 'double-acting';
+        if (kind !== 'single-acting-ret') {
+          const kA = portKey(comp.id, 'A');
+          const cA = `${comp.id}:__chA`;
+          fixedNodes.set(cA, st.chamberA);
+          addEdge(kA, cA, 12.0);
+        }
+        if (kind !== 'single-acting') {
           const kB = portKey(comp.id, 'B');
           const cB = `${comp.id}:__chB`;
           fixedNodes.set(cB, st.chamberB);
@@ -700,17 +843,47 @@ export function stepSimulation(
       }
     }
 
-    // 5. Integrate Cylinder compressible chamber pressures & piston ODE
+    // 5. Integrate Cylinders, Reservoirs, Air Motors & Flow Meters
     for (const comp of circuit.components) {
-      if (comp.type !== 'cylinder-da') continue;
       const st = compStates[comp.id];
-      const isSingle = comp.config.cylinderKind === 'single-acting';
-      const pPortA = pressures[portKey(comp.id, 'A')] ?? 0;
-      const pPortB = isSingle ? 0 : (pressures[portKey(comp.id, 'B')] ?? 0);
+
+      if (comp.type === 'air-reservoir') {
+        const p1 = pressures[portKey(comp.id, '1')] ?? 0;
+        const vol = Math.max(0.3, comp.config.tankVolume ?? 1.5);
+        const curP = st.tankPressure ?? 0;
+        const dP = (1.4 * 16 * (p1 - curP)) / vol;
+        st.tankPressure = Math.max(0, Math.min(12, curP + dP * subDt));
+        continue;
+      }
+
+      if (comp.type === 'flow-meter') {
+        const p1 = pressures[portKey(comp.id, '1')] ?? 0;
+        const p2 = pressures[portKey(comp.id, '2')] ?? 0;
+        st.flowLpm = Math.abs(p1 - p2) * 240;
+        continue;
+      }
+
+      if (comp.type === 'air-motor') {
+        const pA = pressures[portKey(comp.id, 'A')] ?? 0;
+        const pB = pressures[portKey(comp.id, 'B')] ?? 0;
+        const dp = pA - pB;
+        const rpm = Math.abs(dp) > 0.15 ? dp * 140 : 0;
+        st.motorRpm = rpm;
+        st.motorAngle = ((st.motorAngle ?? 0) + rpm * 6 * subDt) % 360;
+        continue;
+      }
+
+      if (comp.type !== 'cylinder-da') continue;
+      const kind = comp.config.cylinderKind ?? 'double-acting';
+      const isSingleExt = kind === 'single-acting';
+      const isSingleRet = kind === 'single-acting-ret';
+      const hasSpring = (isSingleExt || isSingleRet) && comp.config.springReturn !== false;
+      const pPortA = isSingleRet ? 0 : (pressures[portKey(comp.id, 'A')] ?? 0);
+      const pPortB = isSingleExt ? 0 : (pressures[portKey(comp.id, 'B')] ?? 0);
 
       // Compressible polytropic chamber continuity: dP/dt = gamma * (Q_port ± (P + P_atm) * A * v) / V(x)
       // Creates real Meter-Out backpressure when exhaust is throttled!
-      const aCap = 1.0;
+      const aCap = !isSingleExt && !isSingleRet && comp.config.throughRod ? 0.85 : 1.0;
       const aRod = 0.85;
       const deadVol = 0.14;
       const gPort = 12.0;
@@ -718,11 +891,15 @@ export function stepSimulation(
       const volA = deadVol + st.position * aCap;
       const volB = deadVol + (1 - st.position) * aRod;
 
-      const flowA = gPort * (pPortA - st.chamberA);
-      const dPA = (gamma * (flowA - (st.chamberA + 1.0) * aCap * st.velocity)) / volA;
-      st.chamberA = Math.max(0, Math.min(12, st.chamberA + dPA * subDt));
+      if (isSingleRet) {
+        st.chamberA = 0;
+      } else {
+        const flowA = gPort * (pPortA - st.chamberA);
+        const dPA = (gamma * (flowA - (st.chamberA + 1.0) * aCap * st.velocity)) / volA;
+        st.chamberA = Math.max(0, Math.min(12, st.chamberA + dPA * subDt));
+      }
 
-      if (isSingle) {
+      if (isSingleExt) {
         st.chamberB = 0;
       } else {
         const flowB = gPort * (pPortB - st.chamberB);
@@ -730,8 +907,13 @@ export function stepSimulation(
         st.chamberB = Math.max(0, Math.min(12, st.chamberB + dPB * subDt));
       }
 
-      // Force balance: cap area = 1.0, rod area = 0.85, spring return (if single-acting), external load
-      const springForce = isSingle ? 2.0 + 1.2 * st.position : 0;
+      // Force balance: cap area, rod area, optional spring return (ext pulls to 0, ret pushes to 1), external load
+      let springForce = 0;
+      if (hasSpring) {
+        springForce = isSingleExt
+          ? 2.0 + 1.2 * st.position
+          : -(2.0 + 1.2 * (1 - st.position));
+      }
       const extLoad = comp.config.loadBar ?? 0;
       const netForce = st.chamberA * aCap - st.chamberB * aRod - springForce - extLoad;
       const friction = 0.35;

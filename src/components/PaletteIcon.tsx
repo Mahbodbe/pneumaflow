@@ -221,6 +221,127 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
           <text x="18" y="15" textAnchor="middle" className="palette-glyph">Abc</text>
         </g>
       )}
+
+      {type === 'air-frl' && (
+        <g>
+          <line x1="2" y1="12" x2="7" y2="12" className="iso-stroke-thin" />
+          <line x1="29" y1="12" x2="34" y2="12" className="iso-stroke-thin" />
+          <rect x="7" y="5" width="22" height="14" className="iso-box" />
+          <line x1="12" y1="5" x2="12" y2="19" className="iso-stroke-thin" strokeDasharray="2 1" />
+          <circle cx="19" cy="12" r="3.5" className="iso-stroke-thin iso-fill-bg" />
+        </g>
+      )}
+
+      {type === 'pressure-regulator' && (
+        <g>
+          <line x1="3" y1="12" x2="10" y2="12" className="iso-stroke-thin" />
+          <line x1="26" y1="12" x2="33" y2="12" className="iso-stroke-thin" />
+          <rect x="10" y="5" width="16" height="14" className="iso-box" />
+          <line x1="12" y1="12" x2="23" y2="12" className="iso-stroke-thin" />
+        </g>
+      )}
+
+      {type === 'air-reservoir' && (
+        <g>
+          <rect x="11" y="3" width="14" height="16" rx="6" className="iso-box" />
+          <line x1="18" y1="19" x2="18" y2="23" className="iso-stroke-thin" />
+        </g>
+      )}
+
+      {type === 'throttle-valve' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="22" className="iso-stroke-thin" />
+          <path d="M 13,7 Q 18,12 13,17" className="iso-stroke-thin" fill="none" />
+          <path d="M 23,7 Q 18,12 23,17" className="iso-stroke-thin" fill="none" />
+        </g>
+      )}
+
+      {type === 'check-valve' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="22" className="iso-stroke-thin" />
+          <circle cx="18" cy="12" r="3.5" className="iso-stroke-thin iso-fill-bg" />
+          <polyline points="13,15 18,10 23,15" className="iso-stroke-thin" fill="none" />
+        </g>
+      )}
+
+      {type === 'flow-meter' && (
+        <g>
+          <line x1="4" y1="12" x2="10" y2="12" className="iso-stroke-thin" />
+          <line x1="26" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+          <circle cx="18" cy="12" r="8" className="iso-box" />
+          <path d="M 15,7 Q 18,12 15,17" className="iso-stroke-thin" fill="none" />
+          <path d="M 21,7 Q 18,12 21,17" className="iso-stroke-thin" fill="none" />
+        </g>
+      )}
+
+      {type === 'air-motor' && (
+        <g>
+          <circle cx="18" cy="11" r="8" className="iso-box" />
+          <polygon points="11,8 15,11 11,14" className="iso-arrow" />
+          <polygon points="25,8 21,11 25,14" className="iso-arrow" />
+        </g>
+      )}
+
+      {type === 'vacuum-gen' && (
+        <g>
+          <rect x="8" y="3" width="20" height="10" className="iso-box" />
+          <line x1="18" y1="13" x2="18" y2="17" className="iso-stroke-thin" />
+          <path d="M 11,22 L 15,17 L 21,17 L 25,22 Z" className="iso-box" />
+        </g>
+      )}
+
+      {type === 'elec-changeover' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="8" className="iso-stroke" />
+          <line x1="12" y1="16" x2="12" y2="22" className="iso-stroke" />
+          <line x1="24" y1="16" x2="24" y2="22" className="iso-stroke" />
+          <line x1="18" y1="8" x2="13" y2="16" className="elec-blade-closed" />
+        </g>
+      )}
+
+      {type === 'elec-proximity' && (
+        <g>
+          <rect x="7" y="5" width="22" height="14" className="iso-box" />
+          <polygon points="18,7 21,10 18,13 15,10" className="iso-stroke-thin iso-fill-bg" />
+          <line x1="18" y1="19" x2="18" y2="23" className="iso-stroke-thin" />
+        </g>
+      )}
+
+      {type === 'elec-buzzer' && (
+        <g>
+          <line x1="16" y1="2" x2="16" y2="7" className="iso-stroke" />
+          <line x1="16" y1="17" x2="16" y2="22" className="iso-stroke" />
+          <path d="M 12,8 L 17,8 L 24,4 L 24,20 L 17,16 L 12,16 Z" className="iso-box" />
+        </g>
+      )}
+
+      {type === 'logic-gate' && (
+        <g>
+          <line x1="4" y1="8" x2="10" y2="8" className="iso-stroke-thin" />
+          <line x1="4" y1="16" x2="10" y2="16" className="iso-stroke-thin" />
+          <line x1="26" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+          <rect x="10" y="4" width="16" height="16" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">&amp;</text>
+        </g>
+      )}
+
+      {type === 'logic-rs' && (
+        <g>
+          <line x1="4" y1="8" x2="10" y2="8" className="iso-stroke-thin" />
+          <line x1="4" y1="16" x2="10" y2="16" className="iso-stroke-thin" />
+          <line x1="26" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+          <rect x="10" y="4" width="16" height="16" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">RS</text>
+        </g>
+      )}
+
+      {type === 'logic-clock' && (
+        <g>
+          <line x1="26" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+          <rect x="6" y="4" width="20" height="16" className="iso-box" />
+          <polyline points="9,15 9,9 14,9 14,15 19,15 19,9 23,9" className="iso-stroke-thin" fill="none" />
+        </g>
+      )}
     </svg>
   );
 };

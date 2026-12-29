@@ -21,6 +21,39 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ports: [{ id: '1', label: '1', dx: 0, dy: -22, kind: 'power' }],
     defaultConfig: { supplyBar: 6 },
   },
+  'air-frl': {
+    type: 'air-frl',
+    name: 'Air Service Unit (FRL)',
+    shortName: 'FRL',
+    width: 72,
+    height: 48,
+    ports: [
+      { id: '1', label: '1', dx: -32, dy: 0, kind: 'power' },
+      { id: '2', label: '2', dx: 32, dy: 0, kind: 'power' },
+    ],
+    defaultConfig: { regulatedBar: 6.0 },
+  },
+  'pressure-regulator': {
+    type: 'pressure-regulator',
+    name: 'Pressure Regulator',
+    shortName: 'Reg',
+    width: 64,
+    height: 52,
+    ports: [
+      { id: '1', label: '1', dx: -28, dy: 0, kind: 'power' },
+      { id: '2', label: '2', dx: 28, dy: 0, kind: 'power' },
+    ],
+    defaultConfig: { regulatedBar: 4.0 },
+  },
+  'air-reservoir': {
+    type: 'air-reservoir',
+    name: 'Air Reservoir (Tank)',
+    shortName: 'Tank',
+    width: 48,
+    height: 60,
+    ports: [{ id: '1', label: '1', dx: 0, dy: 24, kind: 'power' }],
+    defaultConfig: { tankVolume: 1.5 },
+  },
   'valve-32': {
     type: 'valve-32',
     name: '3/2-Way Valve',
@@ -73,6 +106,32 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       opening: 0.25,
       throttleDir: 'B-to-A',
     },
+  },
+  'throttle-valve': {
+    type: 'throttle-valve',
+    name: 'Throttle Valve (2-Way)',
+    shortName: 'Orifice',
+    width: 48,
+    height: 56,
+    ports: [
+      { id: 'B', label: 'B', dx: 0, dy: -24, kind: 'power' },
+      { id: 'A', label: 'A', dx: 0, dy: 24, kind: 'power' },
+    ],
+    defaultConfig: {
+      opening: 0.3,
+    },
+  },
+  'check-valve': {
+    type: 'check-valve',
+    name: 'Check Valve (One-Way)',
+    shortName: 'Check',
+    width: 44,
+    height: 54,
+    ports: [
+      { id: 'B', label: 'B', dx: 0, dy: -24, kind: 'power' },
+      { id: 'A', label: 'A', dx: 0, dy: 24, kind: 'power' },
+    ],
+    defaultConfig: {},
   },
   'shuttle-or': {
     type: 'shuttle-or',
@@ -155,6 +214,18 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ports: [{ id: '1', label: '1', dx: 0, dy: 24, kind: 'power' }],
     defaultConfig: {},
   },
+  'flow-meter': {
+    type: 'flow-meter',
+    name: 'Flow Meter (L/min)',
+    shortName: 'Flow',
+    width: 56,
+    height: 48,
+    ports: [
+      { id: '1', label: '1', dx: -24, dy: 0, kind: 'power' },
+      { id: '2', label: '2', dx: 24, dy: 0, kind: 'power' },
+    ],
+    defaultConfig: {},
+  },
   'cylinder-da': {
     type: 'cylinder-da',
     name: 'Double-Acting Cylinder',
@@ -170,6 +241,30 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       limitStart: 'a0',
       limitEnd: 'a1',
     },
+  },
+  'air-motor': {
+    type: 'air-motor',
+    name: 'Air Motor (Rotary)',
+    shortName: 'Motor',
+    width: 60,
+    height: 58,
+    ports: [
+      { id: 'A', label: 'A', dx: -18, dy: 24, kind: 'power' },
+      { id: 'B', label: 'B', dx: 18, dy: 24, kind: 'power' },
+    ],
+    defaultConfig: {},
+  },
+  'vacuum-gen': {
+    type: 'vacuum-gen',
+    name: 'Vacuum Generator & Cup',
+    shortName: 'Vac',
+    width: 72,
+    height: 62,
+    ports: [
+      { id: '1', label: '1', dx: -30, dy: -6, kind: 'power' },
+      { id: '3', label: '3', dx: 30, dy: -6, kind: 'exhaust' },
+    ],
+    defaultConfig: {},
   },
   'elec-24v': {
     type: 'elec-24v',
@@ -232,6 +327,37 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     defaultConfig: {
       contactType: 'NO',
       linkTag: 'K1',
+    },
+  },
+  'elec-changeover': {
+    type: 'elec-changeover',
+    name: 'Changeover Contact (SPDT)',
+    shortName: 'K1',
+    width: 60,
+    height: 58,
+    ports: [
+      { id: 'COM', label: '11', dx: 0, dy: -24, kind: 'electric' },
+      { id: 'NC', label: '12', dx: -14, dy: 24, kind: 'electric' },
+      { id: 'NO', label: '14', dx: 14, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      linkTag: 'K1',
+    },
+  },
+  'elec-proximity': {
+    type: 'elec-proximity',
+    name: 'Proximity Sensor (3-Wire)',
+    shortName: 'B1',
+    width: 64,
+    height: 58,
+    ports: [
+      { id: 'BN', label: '+24V', dx: -14, dy: -24, kind: 'electric' },
+      { id: 'BU', label: '0V', dx: 14, dy: -24, kind: 'electric' },
+      { id: 'BK', label: 'Out', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      linkTag: 'a1',
+      sensorKind: 'magnetic',
     },
   },
   'elec-relay': {
@@ -308,6 +434,57 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       lampColor: 'green',
     },
   },
+  'elec-buzzer': {
+    type: 'elec-buzzer',
+    name: 'Buzzer / Horn (H)',
+    shortName: 'H2',
+    width: 56,
+    height: 52,
+    ports: [
+      { id: 'X1', label: 'X1', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'X2', label: 'X2', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {},
+  },
+  'logic-gate': {
+    type: 'logic-gate',
+    name: 'Logic Gate (AND/OR/NOT)',
+    shortName: 'AND',
+    width: 64,
+    height: 48,
+    ports: [
+      { id: 'I1', label: 'I1', dx: -26, dy: -10, kind: 'electric' },
+      { id: 'I2', label: 'I2', dx: -26, dy: 10, kind: 'electric' },
+      { id: 'Q', label: 'Q', dx: 26, dy: 0, kind: 'electric' },
+    ],
+    defaultConfig: {
+      gateKind: 'AND',
+    },
+  },
+  'logic-rs': {
+    type: 'logic-rs',
+    name: 'RS Latching Relay',
+    shortName: 'RS',
+    width: 64,
+    height: 48,
+    ports: [
+      { id: 'S', label: 'S', dx: -26, dy: -10, kind: 'electric' },
+      { id: 'R', label: 'R', dx: -26, dy: 10, kind: 'electric' },
+      { id: 'Q', label: 'Q', dx: 26, dy: 0, kind: 'electric' },
+    ],
+    defaultConfig: {},
+  },
+  'logic-clock': {
+    type: 'logic-clock',
+    name: 'Pulse / Clock Generator',
+    shortName: 'CLK',
+    width: 64,
+    height: 48,
+    ports: [{ id: 'Q', label: 'Q', dx: 26, dy: 0, kind: 'electric' }],
+    defaultConfig: {
+      periodSeconds: 2.0,
+    },
+  },
   'text-note': {
     type: 'text-note',
     name: 'Text Label / Note',
@@ -323,7 +500,7 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
 };
 
 export function isElectricComponent(type: ComponentType): boolean {
-  return type.startsWith('elec-');
+  return type.startsWith('elec-') || type.startsWith('logic-');
 }
 
 export function portKey(compId: string, portId: string): string {
@@ -336,8 +513,19 @@ export function getComponentPorts(
   if (isDirectionalValve(comp.type)) {
     return getActiveValvePorts(comp);
   }
-  if (comp.type === 'cylinder-da' && comp.config.cylinderKind === 'single-acting') {
-    return [{ id: 'A', label: 'A', dx: -52, dy: 26, kind: 'power' }];
+  if (comp.type === 'cylinder-da') {
+    if (comp.config.cylinderKind === 'single-acting') {
+      return [{ id: 'A', label: 'A', dx: -52, dy: 26, kind: 'power' }];
+    }
+    if (comp.config.cylinderKind === 'single-acting-ret') {
+      return [{ id: 'B', label: 'B', dx: 24, dy: 26, kind: 'power' }];
+    }
+  }
+  if (comp.type === 'logic-gate' && comp.config.gateKind === 'NOT') {
+    return [
+      { id: 'I1', label: 'I1', dx: -26, dy: 0, kind: 'electric' },
+      { id: 'Q', label: 'Q', dx: 26, dy: 0, kind: 'electric' },
+    ];
   }
   return COMPONENT_SPECS[comp.type].ports;
 }

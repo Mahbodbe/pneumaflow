@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentPalette } from './components/ComponentPalette';
 import { CylinderConfiguratorModal } from './components/CylinderConfiguratorModal';
 import { DiagnosticsBomModal } from './components/DiagnosticsBomModal';
 import { Inspector } from './components/Inspector';
 import { IsoSymbol } from './components/IsoSymbol';
-import { PaletteIcon } from './components/PaletteIcon';
 import { StepDiagram } from './components/StepDiagram';
 import { ValveConfiguratorModal } from './components/ValveConfiguratorModal';
 import {
@@ -39,35 +39,6 @@ import {
   downloadStandaloneSvg,
 } from './utils/exportCircuit';
 import { buildShareUrl, decodeCircuitFromHash } from './utils/shareUrl';
-
-const PNEUMATIC_PALETTE: ComponentType[] = [
-  'air-source',
-  'valve-32',
-  'valve-52',
-  'flow-control',
-  'quick-exhaust',
-  'time-delay',
-  'sequence-valve',
-  'shuttle-or',
-  'twin-and',
-  'pressure-gauge',
-  'cylinder-da',
-];
-
-const ELECTRIC_PALETTE: ComponentType[] = [
-  'elec-24v',
-  'elec-0v',
-  'elec-switch',
-  'elec-estop',
-  'elec-contact',
-  'elec-relay',
-  'elec-solenoid',
-  'elec-timer',
-  'elec-counter',
-  'elec-lamp',
-];
-
-const ANNOTATION_PALETTE: ComponentType[] = ['text-note'];
 
 const DEFAULT_VIEWBOX = { x: 0, y: 0, w: 820, h: 520 };
 const MAX_UNDO = 40;
@@ -379,7 +350,10 @@ export const App: React.FC = () => {
     setSimState((prev) => stepSimulation(circuit, prev, 0.05));
   };
 
-  const handleAddComponent = (type: ComponentType) => {
+  const handleAddComponent = (
+    type: ComponentType,
+    opts?: { label?: string; config?: Partial<ComponentConfig> }
+  ) => {
     if (running) return;
     const spec = COMPONENT_SPECS[type];
     const id = `${type}-${Date.now().toString(36)}`;
@@ -388,10 +362,13 @@ export const App: React.FC = () => {
     const newComp: CircuitComponent = {
       id,
       type,
-      label: spec.shortName,
+      label: opts?.label ?? spec.shortName,
       x: snap(cx + (Math.random() - 0.5) * 120),
       y: snap(cy + (Math.random() - 0.5) * 80),
-      config: structuredClone(spec.defaultConfig),
+      config: {
+        ...structuredClone(spec.defaultConfig),
+        ...(opts?.config ?? {}),
+      },
     };
     commitCircuit((c) => ({ ...c, components: [...c.components, newComp] }));
     setSelectedCompId(id);
@@ -954,59 +931,7 @@ export const App: React.FC = () => {
       </header>
 
       <div className="workspace">
-        <aside className="palette">
-          <div className="panel-title">Pneumatics</div>
-          {PNEUMATIC_PALETTE.map((type) => {
-            const spec = COMPONENT_SPECS[type];
-            return (
-              <button
-                key={type}
-                type="button"
-                className="palette-item"
-                disabled={running}
-                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
-                onClick={() => handleAddComponent(type)}
-              >
-                <PaletteIcon type={type} />
-                <span>{spec.name}</span>
-              </button>
-            );
-          })}
-          <div className="panel-title panel-title-spaced">Electrical (24V)</div>
-          {ELECTRIC_PALETTE.map((type) => {
-            const spec = COMPONENT_SPECS[type];
-            return (
-              <button
-                key={type}
-                type="button"
-                className="palette-item"
-                disabled={running}
-                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
-                onClick={() => handleAddComponent(type)}
-              >
-                <PaletteIcon type={type} />
-                <span>{spec.name}</span>
-              </button>
-            );
-          })}
-          <div className="panel-title panel-title-spaced">Annotations</div>
-          {ANNOTATION_PALETTE.map((type) => {
-            const spec = COMPONENT_SPECS[type];
-            return (
-              <button
-                key={type}
-                type="button"
-                className="palette-item"
-                disabled={running}
-                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
-                onClick={() => handleAddComponent(type)}
-              >
-                <PaletteIcon type={type} />
-                <span>{spec.name}</span>
-              </button>
-            );
-          })}
-        </aside>
+        <ComponentPalette running={running} onAdd={handleAddComponent} />
 
         <main className="canvas-column">
           <div className="print-header">

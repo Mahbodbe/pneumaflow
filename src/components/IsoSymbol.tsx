@@ -78,6 +78,187 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
+      {/* AIR SERVICE UNIT (FRL — Simplified ISO 1219-1) */}
+      {comp.type === 'air-frl' && (
+        <g>
+          <line x1="-32" y1="0" x2="-24" y2="0" className="iso-stroke" />
+          <line x1="24" y1="0" x2="32" y2="0" className="iso-stroke" />
+          <rect x="-24" y="-12" width="48" height="24" className="iso-box" />
+          {/* Filter dashed line */}
+          <line x1="-14" y1="-12" x2="-14" y2="12" className="iso-stroke-thin" strokeDasharray="3 2" />
+          {/* Pressure gauge circle in center */}
+          <circle cx="0" cy="0" r="6" className="iso-stroke-thin iso-fill-bg" />
+          <line x1="-3" y1="3" x2="3" y2="-3" className="iso-gauge-needle" />
+          {/* Lubricator vertical tick */}
+          <line x1="14" y1="-12" x2="14" y2="-4" className="iso-stroke-thin" />
+          <text x="0" y="-16" textAnchor="middle" className="iso-tag">
+            {(comp.config.regulatedBar ?? 6).toFixed(1)} bar
+          </text>
+          <text x="0" y="25" textAnchor="middle" className="iso-label">
+            {comp.label}
+          </text>
+        </g>
+      )}
+
+      {/* PRESSURE REGULATOR */}
+      {comp.type === 'pressure-regulator' && (
+        <g>
+          <line x1="-28" y1="0" x2="-14" y2="0" className="iso-stroke" />
+          <line x1="14" y1="0" x2="28" y2="0" className="iso-stroke" />
+          <rect x="-14" y="-14" width="28" height="28" className="iso-box" />
+          <line x1="-10" y1="0" x2="8" y2="0" className="iso-stroke-thin" />
+          <polygon points="10,0 4,-3.5 4,3.5" className="iso-arrow" />
+          {/* Adjustable spring above */}
+          <polyline points="-8,-14 -4,-20 0,-14 4,-20 8,-14" className="iso-stroke-thin" fill="none" />
+          <line x1="-7" y1="-22" x2="7" y2="-12" className="iso-stroke-thin" />
+          <text x="0" y="26" textAnchor="middle" className="iso-tag">
+            ≤{(comp.config.regulatedBar ?? 4).toFixed(1)}b
+          </text>
+          <text x="0" y="38" textAnchor="middle" className="iso-label">
+            {comp.label}
+          </text>
+        </g>
+      )}
+
+      {/* AIR RESERVOIR (TANK) */}
+      {comp.type === 'air-reservoir' && (() => {
+        const tp = runtime?.tankPressure ?? 0;
+        const fillH = Math.min(34, (tp / 6) * 34);
+        return (
+          <g>
+            <line x1="0" y1="16" x2="0" y2="24" className="iso-stroke" />
+            <rect x="-13" y="-22" width="26" height="38" rx="11" className="iso-box" />
+            {fillH > 1 && (
+              <rect
+                x="-11"
+                y={14 - fillH}
+                width="22"
+                height={fillH}
+                rx="8"
+                className="iso-chamber-fill"
+                style={{ opacity: 0.35 }}
+              />
+            )}
+            <text x="0" y="-26" textAnchor="middle" className="iso-tag">
+              {tp.toFixed(1)} bar
+            </text>
+            <text x="0" y="37" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* THROTTLE VALVE (2-WAY BIDIRECTIONAL) */}
+      {comp.type === 'throttle-valve' && (
+        <g>
+          <line x1="0" y1="-24" x2="0" y2="24" className="iso-stroke" />
+          <path d="M -8,-10 Q 0,0 -8,10" className="iso-stroke" fill="none" />
+          <path d="M 8,-10 Q 0,0 8,10" className="iso-stroke" fill="none" />
+          <line x1="-11" y1="11" x2="11" y2="-11" className="iso-stroke-thin" />
+          <polygon points="12,-12 7,-11 11,-7" className="iso-arrow" />
+          <text x="16" y="4" textAnchor="start" className="iso-tag">
+            {Math.round((comp.config.opening ?? 0.3) * 100)}%
+          </text>
+          <text x="0" y="37" textAnchor="middle" className="iso-label">
+            {comp.label}
+          </text>
+        </g>
+      )}
+
+      {/* CHECK VALVE (ONE-WAY) */}
+      {comp.type === 'check-valve' && (
+        <g>
+          <line x1="0" y1="-24" x2="0" y2="-6" className="iso-stroke" />
+          <line x1="0" y1="6" x2="0" y2="24" className="iso-stroke" />
+          <circle cx="0" cy="0" r="5.5" className="iso-stroke iso-fill-bg" />
+          <polyline points="-8,6 0,-2 8,6" className="iso-stroke" fill="none" />
+          <text x="0" y="37" textAnchor="middle" className="iso-label">
+            {comp.label}
+          </text>
+        </g>
+      )}
+
+      {/* FLOW METER (L/min) */}
+      {comp.type === 'flow-meter' && (() => {
+        const flow = runtime?.flowLpm ?? 0;
+        return (
+          <g>
+            <line x1="-24" y1="0" x2="-14" y2="0" className="iso-stroke" />
+            <line x1="14" y1="0" x2="24" y2="0" className="iso-stroke" />
+            <circle cx="0" cy="0" r="14" className="iso-box" />
+            <path d="M -6,-9 Q 0,0 -6,9" className="iso-stroke-thin" fill="none" />
+            <path d="M 6,-9 Q 0,0 6,9" className="iso-stroke-thin" fill="none" />
+            <text x="0" y="-19" textAnchor="middle" className="iso-tag">
+              {flow.toFixed(0)} L/m
+            </text>
+            <text x="0" y="27" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* AIR MOTOR (ROTARY ISO 1219-1) */}
+      {comp.type === 'air-motor' && (() => {
+        const angle = runtime?.motorAngle ?? 0;
+        const rpm = runtime?.motorRpm ?? 0;
+        return (
+          <g>
+            <line x1="-18" y1="14" x2="-18" y2="24" className="iso-stroke" />
+            <line x1="18" y1="14" x2="18" y2="24" className="iso-stroke" />
+            <circle cx="0" cy="0" r="17" className="iso-box" />
+            {/* Rotating shaft indicator */}
+            <g transform={`rotate(${angle})`}>
+              <line x1="-10" y1="0" x2="10" y2="0" className="iso-stroke-thin" />
+              <circle cx="8" cy="0" r="2.2" className="iso-fill-accent" />
+            </g>
+            {/* Bidirectional ISO triangles */}
+            <polygon points="-14,-5 -9,0 -14,5" className="iso-arrow" />
+            <polygon points="14,-5 9,0 14,5" className="iso-arrow" />
+            <text x="0" y="-22" textAnchor="middle" className="iso-tag">
+              {Math.round(rpm)} rpm
+            </text>
+            <text x="0" y="38" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* VACUUM GENERATOR & SUCTION CUP */}
+      {comp.type === 'vacuum-gen' && (() => {
+        const vac = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="-30" y1="-6" x2="-20" y2="-6" className="iso-stroke" />
+            <line x1="20" y1="-6" x2="30" y2="-6" className="iso-stroke" />
+            <rect
+              x="-20"
+              y="-18"
+              width="40"
+              height="24"
+              className={`iso-box ${vac ? 'iso-box-active' : ''}`}
+            />
+            {/* Venturi nozzle */}
+            <line x1="-16" y1="-6" x2="14" y2="-6" className="iso-stroke-thin" />
+            <polygon points="16,-6 10,-9 10,-3" className="iso-arrow" />
+            {/* Suction cup below */}
+            <line x1="0" y1="6" x2="0" y2="16" className="iso-stroke" />
+            <path
+              d="M -12,24 L -5,16 L 5,16 L 12,24 Z"
+              className={`iso-stroke ${vac ? 'iso-fill-accent' : 'iso-fill-bg'}`}
+            />
+            <text x="0" y="-23" textAnchor="middle" className="iso-tag">
+              {vac ? '-0.8 bar' : '0 bar'}
+            </text>
+            <text x="0" y="37" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
       {/* CONFIGURABLE DIRECTIONAL VALVES (2/2, 3/2, 4/2, 5/2, 5/3) */}
       {resolvedValve && (
         <DirectionalValveSvg
@@ -638,6 +819,181 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
             <line x1="-8.5" y1="-8.5" x2="8.5" y2="8.5" className="iso-stroke-thin" />
             <line x1="8.5" y1="-8.5" x2="-8.5" y2="8.5" className="iso-stroke-thin" />
             <text x="17" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: BUZZER / HORN (IEC 60617) */}
+      {comp.type === 'elec-buzzer' && (() => {
+        const on = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-10" className="iso-stroke" />
+            <line x1="0" y1="10" x2="0" y2="22" className="iso-stroke" />
+            <path
+              d="M -6,-8 L 2,-8 L 12,-14 L 12,14 L 2,8 L -6,8 Z"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            {on && (
+              <>
+                <path d="M 16,-6 Q 20,0 16,6" className="elec-blade-closed" fill="none" />
+                <path d="M 20,-10 Q 25,0 20,10" className="elec-blade-closed" fill="none" />
+              </>
+            )}
+            <text x="-10" y="4" textAnchor="end" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: CHANGEOVER CONTACT (SPDT: COM 11 -> NC 12 / NO 14) */}
+      {comp.type === 'elec-changeover' && (() => {
+        const triggered = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="0" y1="-24" x2="0" y2="-8" className="iso-stroke" />
+            <line x1="-14" y1="10" x2="-14" y2="24" className="iso-stroke" />
+            <line x1="14" y1="10" x2="14" y2="24" className="iso-stroke" />
+            <line x1="-14" y1="10" x2="-8" y2="10" className="iso-stroke-thin" />
+            <line x1="14" y1="10" x2="8" y2="10" className="iso-stroke-thin" />
+            <line
+              x1="0"
+              y1="-8"
+              x2={triggered ? 11 : -11}
+              y2="10"
+              className={triggered ? 'elec-blade-closed' : 'iso-stroke'}
+            />
+            <text x="-19" y="18" textAnchor="end" className="iso-port-num">NC</text>
+            <text x="19" y="18" textAnchor="start" className="iso-port-num">NO</text>
+            <text x="10" y="-10" textAnchor="start" className="elec-tag-label">
+              {comp.config.linkTag || comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: PROXIMITY SENSOR (3-WIRE: BN +24V, BU 0V, BK OUT) */}
+      {comp.type === 'elec-proximity' && (() => {
+        const on = Boolean(runtime?.energized);
+        const kind = comp.config.sensorKind ?? 'magnetic';
+        const glyph =
+          kind === 'magnetic' ? 'M' : kind === 'inductive' ? 'L' : kind === 'capacitive' ? 'C' : 'O';
+        return (
+          <g>
+            <line x1="-14" y1="-24" x2="-14" y2="-14" className="iso-stroke" />
+            <line x1="14" y1="-24" x2="14" y2="-14" className="iso-stroke" />
+            <line x1="0" y1="14" x2="0" y2="24" className="iso-stroke" />
+            <rect
+              x="-22"
+              y="-14"
+              width="44"
+              height="28"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            <polygon points="0,-10 5,-5 0,0 -5,-5" className="iso-stroke-thin iso-fill-bg" />
+            <text x="-14" y="9" textAnchor="middle" className="iso-port-num">{glyph}</text>
+            <text x="8" y="9" textAnchor="middle" className="elec-tag-label">
+              {comp.config.linkTag || comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* DIGITAL TECHNIQUE: LOGIC GATE (IEC 60617-12) */}
+      {comp.type === 'logic-gate' && (() => {
+        const gate = comp.config.gateKind ?? 'AND';
+        const out = Boolean(runtime?.logicOut);
+        const isNot = gate === 'NOT';
+        const inverted = gate === 'NOT' || gate === 'NAND' || gate === 'NOR';
+        const sym =
+          gate === 'AND' || gate === 'NAND'
+            ? '&'
+            : gate === 'OR' || gate === 'NOR'
+              ? '≥1'
+              : gate === 'XOR'
+                ? '=1'
+                : '1';
+        return (
+          <g>
+            {isNot ? (
+              <line x1="-26" y1="0" x2="-18" y2="0" className="iso-stroke" />
+            ) : (
+              <>
+                <line x1="-26" y1="-10" x2="-18" y2="-10" className="iso-stroke" />
+                <line x1="-26" y1="10" x2="-18" y2="10" className="iso-stroke" />
+              </>
+            )}
+            <line x1={inverted ? 22 : 18} y1="0" x2="26" y2="0" className="iso-stroke" />
+            <rect
+              x="-18"
+              y="-18"
+              width="36"
+              height="36"
+              className={`iso-box ${out ? 'elec-coil-on' : ''}`}
+            />
+            {inverted && (
+              <circle cx="20" cy="0" r="3" className="iso-stroke-thin iso-fill-bg" />
+            )}
+            <text x="0" y="5" textAnchor="middle" className="iso-logic-glyph">
+              {sym}
+            </text>
+            <text x="0" y="30" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* DIGITAL TECHNIQUE: RS LATCHING RELAY */}
+      {comp.type === 'logic-rs' && (() => {
+        const out = Boolean(runtime?.logicOut);
+        return (
+          <g>
+            <line x1="-26" y1="-10" x2="-18" y2="-10" className="iso-stroke" />
+            <line x1="-26" y1="10" x2="-18" y2="10" className="iso-stroke" />
+            <line x1="18" y1="0" x2="26" y2="0" className="iso-stroke" />
+            <rect
+              x="-18"
+              y="-18"
+              width="36"
+              height="36"
+              className={`iso-box ${out ? 'elec-coil-on' : ''}`}
+            />
+            <text x="-13" y="-7" textAnchor="start" className="iso-port-num">S</text>
+            <text x="-13" y="13" textAnchor="start" className="iso-port-num">R</text>
+            <text x="4" y="4" textAnchor="middle" className="iso-label">RS</text>
+            <text x="0" y="30" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* DIGITAL TECHNIQUE: PULSE / CLOCK GENERATOR */}
+      {comp.type === 'logic-clock' && (() => {
+        const out = Boolean(runtime?.logicOut);
+        return (
+          <g>
+            <line x1="18" y1="0" x2="26" y2="0" className="iso-stroke" />
+            <rect
+              x="-18"
+              y="-16"
+              width="36"
+              height="32"
+              className={`iso-box ${out ? 'elec-coil-on' : ''}`}
+            />
+            <polyline
+              points="-13,6 -13,-4 -5,-4 -5,6 3,6 3,-4 11,-4 11,6"
+              className="iso-stroke-thin"
+              fill="none"
+            />
+            <text x="0" y="-20" textAnchor="middle" className="iso-port-num">
+              {(comp.config.periodSeconds ?? 2).toFixed(1)}s
+            </text>
+            <text x="0" y="29" textAnchor="middle" className="iso-label">
               {comp.label}
             </text>
           </g>

@@ -1,33 +1,49 @@
 export type ComponentType =
   | 'air-source'
+  | 'air-frl'
+  | 'pressure-regulator'
+  | 'air-reservoir'
   | 'valve-32'
   | 'valve-52'
   | 'flow-control'
+  | 'throttle-valve'
+  | 'check-valve'
+  | 'quick-exhaust'
+  | 'sequence-valve'
   | 'shuttle-or'
   | 'twin-and'
   | 'time-delay'
-  | 'quick-exhaust'
-  | 'sequence-valve'
   | 'pressure-gauge'
+  | 'flow-meter'
   | 'cylinder-da'
+  | 'air-motor'
+  | 'vacuum-gen'
   | 'elec-24v'
   | 'elec-0v'
   | 'elec-switch'
   | 'elec-estop'
   | 'elec-contact'
+  | 'elec-changeover'
+  | 'elec-proximity'
   | 'elec-relay'
   | 'elec-solenoid'
   | 'elec-timer'
   | 'elec-counter'
   | 'elec-lamp'
+  | 'elec-buzzer'
+  | 'logic-gate'
+  | 'logic-rs'
+  | 'logic-clock'
   | 'text-note';
 
 export type ContactType = 'NO' | 'NC';
 export type TimerMode = 'TON' | 'TOF';
 export type LampColor = 'green' | 'red' | 'amber' | 'blue';
+export type SensorKind = 'magnetic' | 'inductive' | 'capacitive' | 'optical';
+export type LogicGateKind = 'AND' | 'OR' | 'NOT' | 'NAND' | 'NOR' | 'XOR';
 export type RotationDeg = 0 | 90 | 180 | 270;
 
-export type CylinderKind = 'double-acting' | 'single-acting';
+export type CylinderKind = 'double-acting' | 'single-acting' | 'single-acting-ret';
 
 export interface CylinderLimitSwitch {
   label: string;
@@ -63,8 +79,10 @@ export interface PortDef {
 }
 
 export interface ComponentConfig {
-  // air-source
+  // air-source / FRL / regulator / reservoir
   supplyBar?: number;
+  regulatedBar?: number;
+  tankVolume?: number;
   // legacy valve-32 / valve-52 fields (kept for full backwards compatibility)
   actuation32?: Valve32Actuation;
   normallyOpen?: boolean;
@@ -85,6 +103,8 @@ export interface ComponentConfig {
   thresholdBar?: number; // 1.0 to 9.0 bar for sequence-valve
   // cylinder-da / configurable cylinder
   cylinderKind?: CylinderKind;
+  springReturn?: boolean; // default true for single-acting; false = external load return
+  throughRod?: boolean; // double-ended piston rod (equal areas)
   cushioning?: boolean;
   loadBar?: number; // opposing external load (-3..+3 bar-eq)
   initialPosition?: number; // 0..1
@@ -99,6 +119,10 @@ export interface ComponentConfig {
   timerMode?: TimerMode; // 'TON' (On-Delay) | 'TOF' (Off-Delay)
   counterPreset?: number; // target pulse count for elec-counter
   lampColor?: LampColor; // 'green' | 'red' | 'amber' | 'blue' for elec-lamp
+  sensorKind?: SensorKind; // proximity sensor subtype
+  // digital logic
+  gateKind?: LogicGateKind;
+  periodSeconds?: number; // clock generator period
   // canvas annotation
   noteText?: string;
   fontSize?: number;
@@ -150,9 +174,15 @@ export interface ComponentRuntimeState {
   // Electrical counter state
   counterValue?: number;
   prevCountInput?: boolean;
-  // Electrical coil/contact energized state
+  // Electrical coil/contact energized state & digital logic output
   energized?: boolean;
   coilPowered?: boolean;
+  logicOut?: boolean;
+  // Pneumatic auxiliary runtime telemetry
+  flowLpm?: number;
+  motorAngle?: number;
+  motorRpm?: number;
+  tankPressure?: number;
 }
 
 export interface HistorySample {
