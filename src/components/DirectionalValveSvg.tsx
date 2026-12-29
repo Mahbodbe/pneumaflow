@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   CircuitComponent,
   ComponentRuntimeState,
+  PortTerminator,
   ValveSideConfig,
 } from '../engine/types';
 import {
@@ -273,6 +274,85 @@ function renderSideActuation(
   return elements;
 }
 
+function renderPortStem(
+  pid: string,
+  x: number,
+  side: 'top' | 'bottom',
+  term: PortTerminator = 'none'
+) {
+  const yStart = side === 'top' ? -18 : 18;
+  const yEnd = side === 'top' ? -26 : 26;
+  const numY = side === 'top' ? -29 : 34;
+  const numX = term !== 'none' ? x + 8 : x - 6;
+
+  return (
+    <g key={`port-stem-${pid}`}>
+      <line x1={x} y1={yStart} x2={x} y2={yEnd} className="iso-stroke" />
+      <text
+        x={numX}
+        y={numY}
+        textAnchor={term !== 'none' ? 'start' : 'end'}
+        className="iso-port-num"
+      >
+        {pid}
+      </text>
+      {term === 'exhaust' && side === 'bottom' && (
+        <polygon
+          points={`${x - 5},26 ${x + 5},26 ${x},34`}
+          className="iso-stroke-thin iso-fill-bg"
+        />
+      )}
+      {term === 'exhaust' && side === 'top' && (
+        <polygon
+          points={`${x - 5},-26 ${x + 5},-26 ${x},-34`}
+          className="iso-stroke-thin iso-fill-bg"
+        />
+      )}
+      {term === 'silencer' && side === 'bottom' && (
+        <g>
+          <polygon
+            points={`${x - 5},26 ${x + 5},26 ${x},34`}
+            className="iso-stroke-thin iso-fill-bg"
+          />
+          <line
+            x1={x - 6}
+            y1={36}
+            x2={x + 6}
+            y2={36}
+            className="iso-stroke-thin"
+            strokeDasharray="2 1.5"
+          />
+        </g>
+      )}
+      {term === 'silencer' && side === 'top' && (
+        <g>
+          <polygon
+            points={`${x - 5},-26 ${x + 5},-26 ${x},-34`}
+            className="iso-stroke-thin iso-fill-bg"
+          />
+          <line
+            x1={x - 6}
+            y1={-36}
+            x2={x + 6}
+            y2={-36}
+            className="iso-stroke-thin"
+            strokeDasharray="2 1.5"
+          />
+        </g>
+      )}
+      {term === 'plugged' && (
+        <line
+          x1={x - 5}
+          y1={yEnd}
+          x2={x + 5}
+          y2={yEnd}
+          className="iso-stroke"
+        />
+      )}
+    </g>
+  );
+}
+
 export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
   rv,
   label,
@@ -335,9 +415,9 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
               <line x1="11" y1="-5" x2="21" y2="-5" className="iso-stroke-thin" />
             </>
           )}
-          {/* Port stems */}
-          <line x1="0" y1="-18" x2="0" y2="-26" className="iso-stroke" />
-          <line x1="0" y1="18" x2="0" y2="26" className="iso-stroke" />
+          {/* Port stems on resting (right) box */}
+          {renderPortStem('2', 16, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 16, 'bottom', rv.portTerminators['1'])}
         </g>
       )}
 
@@ -357,43 +437,42 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             height="36"
             className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          {/* Left box */}
+          {/* Left box [-32..0]: port 1/2 align at x=-23, port 3 at x=-9 */}
           {!rv.normallyOpen ? (
             <>
-              <line x1="-10" y1="14" x2="-16" y2="-12" className="iso-stroke-thin" />
-              <polygon points="-16,-14 -19,-7 -12,-9" className="iso-arrow" />
-              <line x1="-24" y1="14" x2="-24" y2="6" className="iso-stroke-thin" />
-              <line x1="-28" y1="6" x2="-20" y2="6" className="iso-stroke-thin" />
+              <line x1="-23" y1="15" x2="-23" y2="-11" className="iso-stroke-thin" />
+              <polygon points="-23,-15 -26,-8 -20,-8" className="iso-arrow" />
+              <line x1="-9" y1="15" x2="-9" y2="7" className="iso-stroke-thin" />
+              <line x1="-13" y1="7" x2="-5" y2="7" className="iso-stroke-thin" />
             </>
           ) : (
             <>
-              <line x1="-16" y1="-12" x2="-24" y2="12" className="iso-stroke-thin" />
-              <polygon points="-24,14 -19,8 -26,6" className="iso-arrow" />
-              <line x1="-10" y1="14" x2="-10" y2="6" className="iso-stroke-thin" />
-              <line x1="-14" y1="6" x2="-6" y2="6" className="iso-stroke-thin" />
+              <line x1="-23" y1="-15" x2="-10" y2="12" className="iso-stroke-thin" />
+              <polygon points="-9,15 -9,7 -15,10" className="iso-arrow" />
+              <line x1="-23" y1="15" x2="-23" y2="7" className="iso-stroke-thin" />
+              <line x1="-27" y1="7" x2="-19" y2="7" className="iso-stroke-thin" />
             </>
           )}
-          {/* Right box */}
+          {/* Right (resting) box [0..32]: port 2/1 at x=9, port 3 at x=23 (FluidSIM ISO 1219-1) */}
           {!rv.normallyOpen ? (
             <>
-              <line x1="16" y1="-12" x2="8" y2="12" className="iso-stroke-thin" />
-              <polygon points="8,14 13,8 6,6" className="iso-arrow" />
-              <line x1="22" y1="14" x2="22" y2="6" className="iso-stroke-thin" />
-              <line x1="18" y1="6" x2="26" y2="6" className="iso-stroke-thin" />
+              <line x1="9" y1="-15" x2="22" y2="12" className="iso-stroke-thin" />
+              <polygon points="23,15 23,7 17,10" className="iso-arrow" />
+              <line x1="9" y1="15" x2="9" y2="7" className="iso-stroke-thin" />
+              <line x1="5" y1="7" x2="13" y2="7" className="iso-stroke-thin" />
             </>
           ) : (
             <>
-              <line x1="22" y1="14" x2="16" y2="-12" className="iso-stroke-thin" />
-              <polygon points="16,-14 13,-7 20,-9" className="iso-arrow" />
-              <line x1="8" y1="14" x2="8" y2="6" className="iso-stroke-thin" />
-              <line x1="4" y1="6" x2="12" y2="6" className="iso-stroke-thin" />
+              <line x1="9" y1="15" x2="9" y2="-11" className="iso-stroke-thin" />
+              <polygon points="9,-15 6,-8 12,-8" className="iso-arrow" />
+              <line x1="23" y1="15" x2="23" y2="7" className="iso-stroke-thin" />
+              <line x1="19" y1="7" x2="27" y2="7" className="iso-stroke-thin" />
             </>
           )}
-          {/* Port stems */}
-          <line x1="0" y1="-18" x2="0" y2="-26" className="iso-stroke" />
-          <line x1="12" y1="18" x2="12" y2="26" className="iso-stroke" />
-          <line x1="-12" y1="18" x2="-12" y2="26" className="iso-stroke" />
-          <polygon points="-12,26 -16,32 -8,32" className="iso-exhaust" />
+          {/* Port stems all on resting (right) box */}
+          {renderPortStem('2', 9, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 9, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 23, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -413,22 +492,21 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             height="36"
             className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          {/* Left box: parallel (1->4, 2->3) */}
-          <line x1="-28" y1="13" x2="-28" y2="-11" className="iso-stroke-thin" />
-          <polygon points="-28,-14 -31,-7 -25,-7" className="iso-arrow" />
-          <line x1="-12" y1="-13" x2="-12" y2="11" className="iso-stroke-thin" />
-          <polygon points="-12,14 -15,7 -9,7" className="iso-arrow" />
-          {/* Right box: crossed (1->2, 4->3) */}
-          <line x1="12" y1="13" x2="28" y2="-11" className="iso-stroke-thin" />
-          <polygon points="29,-14 23,-9 29,-6" className="iso-arrow" />
-          <line x1="12" y1="-13" x2="28" y2="11" className="iso-stroke-thin" />
-          <polygon points="29,14 29,6 23,9" className="iso-arrow" />
-          {/* Port stems */}
-          <line x1="-16" y1="-18" x2="-16" y2="-26" className="iso-stroke" />
-          <line x1="16" y1="-18" x2="16" y2="-26" className="iso-stroke" />
-          <line x1="-12" y1="18" x2="-12" y2="26" className="iso-stroke" />
-          <line x1="12" y1="18" x2="12" y2="26" className="iso-stroke" />
-          <polygon points="12,26 8,32 16,32" className="iso-exhaust" />
+          {/* Left box: parallel (1->4 at x=-28, 2->3 at x=-12) */}
+          <line x1="-28" y1="15" x2="-28" y2="-11" className="iso-stroke-thin" />
+          <polygon points="-28,-15 -31,-8 -25,-8" className="iso-arrow" />
+          <line x1="-12" y1="-15" x2="-12" y2="11" className="iso-stroke-thin" />
+          <polygon points="-12,15 -15,8 -9,8" className="iso-arrow" />
+          {/* Right (resting) box: crossed (1->2, 4->3) */}
+          <line x1="12" y1="15" x2="27" y2="-12" className="iso-stroke-thin" />
+          <polygon points="28,-15 22,-10 28,-7" className="iso-arrow" />
+          <line x1="12" y1="-15" x2="27" y2="12" className="iso-stroke-thin" />
+          <polygon points="28,15 28,7 22,10" className="iso-arrow" />
+          {/* Port stems all on resting (right) box */}
+          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 12, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 28, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -448,24 +526,26 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             height="36"
             className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          {/* Left box (pos=1: 1->4, 2->3) */}
-          <line x1="-20" y1="14" x2="-30" y2="-12" className="iso-stroke-thin" />
-          <polygon points="-31,-14 -33,-7 -26,-9" className="iso-arrow" />
-          <line x1="-10" y1="-12" x2="-26" y2="12" className="iso-stroke-thin" />
-          <polygon points="-27,14 -21,10 -27,6" className="iso-arrow" />
-          {/* Right box (pos=0: 1->2, 4->5) */}
-          <line x1="20" y1="14" x2="30" y2="-12" className="iso-stroke-thin" />
-          <polygon points="31,-14 26,-9 33,-7" className="iso-arrow" />
-          <line x1="10" y1="-12" x2="26" y2="12" className="iso-stroke-thin" />
-          <polygon points="27,14 27,6 21,10" className="iso-arrow" />
-          {/* Port stems */}
-          <line x1="-16" y1="-18" x2="-16" y2="-26" className="iso-stroke" />
-          <line x1="16" y1="-18" x2="16" y2="-26" className="iso-stroke" />
-          <line x1="0" y1="18" x2="0" y2="26" className="iso-stroke" />
-          <line x1="-20" y1="18" x2="-20" y2="26" className="iso-stroke" />
-          <line x1="20" y1="18" x2="20" y2="26" className="iso-stroke" />
-          <polygon points="-20,26 -24,32 -16,32" className="iso-exhaust" />
-          <polygon points="20,26 16,32 24,32" className="iso-exhaust" />
+          {/* Left box (pos=1: 1->4, 2->3, 5 blocked) */}
+          <line x1="-20" y1="15" x2="-28" y2="-12" className="iso-stroke-thin" />
+          <polygon points="-28,-15 -31,-8 -24,-9" className="iso-arrow" />
+          <line x1="-12" y1="-15" x2="-8" y2="12" className="iso-stroke-thin" />
+          <polygon points="-8,15 -6,8 -12,9" className="iso-arrow" />
+          <line x1="-32" y1="15" x2="-32" y2="8" className="iso-stroke-thin" />
+          <line x1="-36" y1="8" x2="-28" y2="8" className="iso-stroke-thin" />
+          {/* Right (resting) box (pos=0: 1->2, 4->5, 3 blocked) */}
+          <line x1="20" y1="15" x2="28" y2="-12" className="iso-stroke-thin" />
+          <polygon points="28,-15 24,-9 31,-8" className="iso-arrow" />
+          <line x1="12" y1="-15" x2="8" y2="12" className="iso-stroke-thin" />
+          <polygon points="8,15 12,9 6,8" className="iso-arrow" />
+          <line x1="32" y1="15" x2="32" y2="8" className="iso-stroke-thin" />
+          <line x1="28" y1="8" x2="36" y2="8" className="iso-stroke-thin" />
+          {/* Port stems all on resting (right) box */}
+          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
+          {renderPortStem('5', 8, 'bottom', rv.portTerminators['5'])}
+          {renderPortStem('1', 20, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 32, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -551,14 +631,12 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
           <line x1="29" y1="-12" x2="44" y2="12" className="iso-stroke-thin" />
           <polygon points="45,14 45,6 39,10" className="iso-arrow" />
 
-          {/* Port stems */}
-          <line x1="-16" y1="-18" x2="-16" y2="-26" className="iso-stroke" />
-          <line x1="16" y1="-18" x2="16" y2="-26" className="iso-stroke" />
-          <line x1="0" y1="18" x2="0" y2="26" className="iso-stroke" />
-          <line x1="-20" y1="18" x2="-20" y2="26" className="iso-stroke" />
-          <line x1="20" y1="18" x2="20" y2="26" className="iso-stroke" />
-          <polygon points="-20,26 -24,32 -16,32" className="iso-exhaust" />
-          <polygon points="20,26 16,32 24,32" className="iso-exhaust" />
+          {/* Port stems all on resting (center) box [-19..19] */}
+          {renderPortStem('4', -8, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 8, 'top', rv.portTerminators['2'])}
+          {renderPortStem('5', -12, 'bottom', rv.portTerminators['5'])}
+          {renderPortStem('1', 0, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 12, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -590,7 +668,7 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
       )}
 
       {label && (
-        <text x="0" y="42" textAnchor="middle" className="iso-label">
+        <text x="0" y="46" textAnchor="middle" className="iso-label">
           {label}
         </text>
       )}

@@ -509,36 +509,42 @@ export function stepSimulation(
         fixedNodes.set(portKey(comp.id, '1'), comp.config.supplyBar ?? 6);
       } else if (isDirectionalValve(comp.type)) {
         const rv = resolveValveConfig(comp);
+        // Apply configurable port terminators (exhaust/silencer vent to 0 bar; plugged does not vent)
+        for (const [pid, term] of Object.entries(rv.portTerminators)) {
+          if (term === 'exhaust' || term === 'silencer') {
+            fixedNodes.set(portKey(comp.id, pid), 0);
+          }
+        }
+        const isPlugged = (pid: string) => rv.portTerminators[pid] === 'plugged';
+
         if (rv.body === '2/2') {
           const k1 = portKey(comp.id, '1');
           const k2 = portKey(comp.id, '2');
           const isOpen = rv.normallyOpen ? st.valvePos === 0 : st.valvePos === 1;
-          if (isOpen) {
+          if (isOpen && !isPlugged('1') && !isPlugged('2')) {
             addEdge(k1, k2, 24);
           }
         } else if (rv.body === '3/2') {
           const k1 = portKey(comp.id, '1');
           const k2 = portKey(comp.id, '2');
           const k3 = portKey(comp.id, '3');
-          fixedNodes.set(k3, 0);
           const isOpen = rv.normallyOpen ? st.valvePos === 0 : st.valvePos === 1;
           if (isOpen) {
-            addEdge(k1, k2, 24);
+            if (!isPlugged('1') && !isPlugged('2')) addEdge(k1, k2, 24);
           } else {
-            addEdge(k2, k3, 24);
+            if (!isPlugged('2') && !isPlugged('3')) addEdge(k2, k3, 24);
           }
         } else if (rv.body === '4/2') {
           const k1 = portKey(comp.id, '1');
           const k2 = portKey(comp.id, '2');
           const k3 = portKey(comp.id, '3');
           const k4 = portKey(comp.id, '4');
-          fixedNodes.set(k3, 0);
           if (st.valvePos === 1) {
-            addEdge(k1, k4, 24);
-            addEdge(k2, k3, 24);
+            if (!isPlugged('1') && !isPlugged('4')) addEdge(k1, k4, 24);
+            if (!isPlugged('2') && !isPlugged('3')) addEdge(k2, k3, 24);
           } else {
-            addEdge(k1, k2, 24);
-            addEdge(k4, k3, 24);
+            if (!isPlugged('1') && !isPlugged('2')) addEdge(k1, k2, 24);
+            if (!isPlugged('4') && !isPlugged('3')) addEdge(k4, k3, 24);
           }
         } else if (rv.body === '5/2') {
           const k1 = portKey(comp.id, '1');
@@ -546,14 +552,12 @@ export function stepSimulation(
           const k3 = portKey(comp.id, '3');
           const k4 = portKey(comp.id, '4');
           const k5 = portKey(comp.id, '5');
-          fixedNodes.set(k3, 0);
-          fixedNodes.set(k5, 0);
           if (st.valvePos === 1) {
-            addEdge(k1, k4, 24);
-            addEdge(k2, k3, 24);
+            if (!isPlugged('1') && !isPlugged('4')) addEdge(k1, k4, 24);
+            if (!isPlugged('2') && !isPlugged('3')) addEdge(k2, k3, 24);
           } else {
-            addEdge(k1, k2, 24);
-            addEdge(k4, k5, 24);
+            if (!isPlugged('1') && !isPlugged('2')) addEdge(k1, k2, 24);
+            if (!isPlugged('4') && !isPlugged('5')) addEdge(k4, k5, 24);
           }
         } else if (rv.body === '5/3') {
           const k1 = portKey(comp.id, '1');
@@ -561,22 +565,20 @@ export function stepSimulation(
           const k3 = portKey(comp.id, '3');
           const k4 = portKey(comp.id, '4');
           const k5 = portKey(comp.id, '5');
-          fixedNodes.set(k3, 0);
-          fixedNodes.set(k5, 0);
           if (st.valvePos === 1) {
-            addEdge(k1, k4, 24);
-            addEdge(k2, k3, 24);
+            if (!isPlugged('1') && !isPlugged('4')) addEdge(k1, k4, 24);
+            if (!isPlugged('2') && !isPlugged('3')) addEdge(k2, k3, 24);
           } else if (st.valvePos === 2) {
-            addEdge(k1, k2, 24);
-            addEdge(k4, k5, 24);
+            if (!isPlugged('1') && !isPlugged('2')) addEdge(k1, k2, 24);
+            if (!isPlugged('4') && !isPlugged('5')) addEdge(k4, k5, 24);
           } else {
             // Center position (valvePos === 0)
             if (rv.centerType === 'exhaust') {
-              addEdge(k4, k5, 24);
-              addEdge(k2, k3, 24);
+              if (!isPlugged('4') && !isPlugged('5')) addEdge(k4, k5, 24);
+              if (!isPlugged('2') && !isPlugged('3')) addEdge(k2, k3, 24);
             } else if (rv.centerType === 'pressure') {
-              addEdge(k1, k4, 24);
-              addEdge(k1, k2, 24);
+              if (!isPlugged('1') && !isPlugged('4')) addEdge(k1, k4, 24);
+              if (!isPlugged('1') && !isPlugged('2')) addEdge(k1, k2, 24);
             }
             // 'closed': all ports blocked
           }

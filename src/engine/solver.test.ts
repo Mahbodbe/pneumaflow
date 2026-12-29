@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCircuitFromHash, encodeCircuitToHash } from '../utils/shareUrl';
-import { getPortWorldPos } from './components';
+import { getComponentPorts, getPortWorldPos } from './components';
 import { PRESET_CIRCUITS } from './presets';
 import {
   createInitialSimState,
@@ -542,5 +542,57 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     state = setManualButton(state, 'es', true);
     state = runFor(circuit, state, 0.1);
     expect(state.compStates['h1'].energized).toBe(false);
+  });
+
+  it('places all working ports on resting box (ISO 1219-1) and honors plugged port terminators', () => {
+    const v32 = { id: 'v32', type: 'valve-32' as const, label: 'V32', x: 0, y: 0, config: {} };
+    const working32 = getComponentPorts(v32).filter((p) => p.kind !== 'pilot');
+    // All 3/2 working ports (1, 2, 3) must lie strictly on the right resting box (dx > 0)
+    expect(working32.every((p) => p.dx > 0)).toBe(true);
+
+    const v52 = { id: 'v52', type: 'valve-52' as const, label: 'V52', x: 0, y: 0, config: {} };
+    const working52 = getComponentPorts(v52).filter((p) => p.kind !== 'pilot');
+    // All 5/2 working ports (1..5) must lie strictly on the right resting box (dx > 0)
+    expect(working52.every((p) => p.dx > 0)).toBe(true);
+
+    // Plugging port 3 on a 3/2 valve prevents exhaust venting of a single-acting cylinder
+    const circuit = {
+      id: 'test-plugged-exhaust',
+      name: 'Plugged Exhaust Test',
+      description: 'Test plugged port 3 on 3/2 valve',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 6 } },
+        {
+          id: 'v1',
+          type: 'valve-32' as const,
+          label: 'S1',
+          x: 100,
+          y: 0,
+          config: { actuation32: 'pushbutton' as const, portTerminators: { '3': 'plugged' as const } },
+        },
+        {
+          id: 'cyl',
+          type: 'cylinder-da' as const,
+          label: 'Cyl',
+          x: 200,
+          y: 0,
+          config: { cylinderKind: 'single-acting' as const, strokeLabel: 'A' },
+        },
+      ],
+      connections: [
+        { id: 'c1', fromComp: 'src', fromPort: '1', toComp: 'v1', toPort: '1' },
+        { id: 'c2', fromComp: 'v1', fromPort: '2', toComp: 'cyl', toPort: 'A' },
+      ],
+    };
+
+    let state = createInitialSimState(circuit);
+    state = setManualButton(state, 'v1', true);
+    state = runFor(circuit, state, 1.3);
+    expect(state.compStates['cyl'].position).toBeGreaterThan(0.9);
+
+    // Release S1: with port 3 plugged, air stays trapped so cylinder does NOT retract!
+    state = setManualButton(state, 'v1', false);
+    state = runFor(circuit, state, 0.8);
+    expect(state.compStates['cyl'].position).toBeGreaterThan(0.8);
   });
 });

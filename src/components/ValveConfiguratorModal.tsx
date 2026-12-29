@@ -5,12 +5,14 @@ import type {
   ManualActuationKind,
   MechanicalActuationKind,
   PneumaticElectricKind,
+  PortTerminator,
   Valve53Center,
   ValveBodyKind,
   ValveSideConfig,
 } from '../engine/types';
 import {
   applyValveConfigPatch,
+  getDefaultPortTerminators,
   resolveValveConfig,
   type ResolvedValveConfig,
 } from '../engine/valveConfig';
@@ -99,6 +101,14 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
   const [normallyOpen, setNormallyOpen] = useState<boolean>(initial.normallyOpen);
   const [left, setLeft] = useState<ValveSideConfig>({ ...initial.left });
   const [right, setRight] = useState<ValveSideConfig>({ ...initial.right });
+  const [portTerminators, setPortTerminators] = useState<Record<string, PortTerminator>>({
+    ...initial.portTerminators,
+  });
+
+  const handleBodyChange = (nextBody: ValveBodyKind) => {
+    setBody(nextBody);
+    setPortTerminators(getDefaultPortTerminators(nextBody));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -120,6 +130,7 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
     right,
     leftPilotPortId,
     rightPilotPortId,
+    portTerminators,
   };
 
   const applyPreset = (p: QuickPreset) => {
@@ -128,6 +139,7 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
     setNormallyOpen(Boolean(p.normallyOpen));
     setLeft({ ...EMPTY_SIDE, ...p.left });
     setRight({ ...EMPTY_SIDE, ...p.right });
+    setPortTerminators(getDefaultPortTerminators(p.body));
   };
 
   const handleSave = () => {
@@ -137,10 +149,20 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
       normallyOpen,
       left,
       right,
+      portTerminators,
     });
     onApply(comp.id, { label: label.trim() || comp.label, config: configPatch });
     onClose();
   };
+
+  const bodyPortIds =
+    body === '2/2'
+      ? ['1', '2']
+      : body === '3/2'
+        ? ['1', '2', '3']
+        : body === '4/2'
+          ? ['1', '2', '3', '4']
+          : ['1', '2', '3', '4', '5'];
 
   const renderSidePanel = (
     title: string,
@@ -301,7 +323,7 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
                   key={b}
                   type="button"
                   className={`vc-seg-btn ${body === b ? 'is-active' : ''}`}
-                  onClick={() => setBody(b)}
+                  onClick={() => handleBodyChange(b)}
                 >
                   {b}
                 </button>
@@ -360,6 +382,32 @@ export const ValveConfiguratorModal: React.FC<ValveConfiguratorModalProps> = ({
         <div className="vc-sides-grid">
           {renderSidePanel(`Left Actuation (${leftPilotPortId})`, left, setLeft)}
           {renderSidePanel(`Right Actuation (${rightPilotPortId})`, right, setRight)}
+        </div>
+
+        {/* Port Terminators (FluidSIM-style Exhaust / Silencer / Plug per port) */}
+        <div className="vc-side-panel">
+          <div className="vc-section-title">Port Terminators (Exhaust / Silencer / Plug)</div>
+          <div className="vc-term-grid">
+            {bodyPortIds.map((pid) => (
+              <label key={pid} className="field">
+                <span>Port {pid}</span>
+                <select
+                  value={portTerminators[pid] ?? 'none'}
+                  onChange={(e) =>
+                    setPortTerminators((prev) => ({
+                      ...prev,
+                      [pid]: e.target.value as PortTerminator,
+                    }))
+                  }
+                >
+                  <option value="none">Open (Pipe)</option>
+                  <option value="exhaust">Exhaust (▽)</option>
+                  <option value="silencer">Silencer</option>
+                  <option value="plugged">Plugged (T)</option>
+                </select>
+              </label>
+            ))}
+          </div>
         </div>
 
         <div className="vc-footer">

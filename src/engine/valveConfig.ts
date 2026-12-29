@@ -2,6 +2,7 @@ import type {
   CircuitComponent,
   ComponentConfig,
   PortDef,
+  PortTerminator,
   Valve53Center,
   ValveBodyKind,
   ValveSideConfig,
@@ -15,6 +16,14 @@ export interface ResolvedValveConfig {
   right: ValveSideConfig;
   leftPilotPortId: '12' | '14';
   rightPilotPortId: '10' | '12';
+  portTerminators: Record<string, PortTerminator>;
+}
+
+export function getDefaultPortTerminators(body: ValveBodyKind): Record<string, PortTerminator> {
+  if (body === '2/2') return { '1': 'none', '2': 'none' };
+  if (body === '3/2') return { '1': 'none', '2': 'none', '3': 'exhaust' };
+  if (body === '4/2') return { '1': 'none', '2': 'none', '3': 'exhaust', '4': 'none' };
+  return { '1': 'none', '2': 'none', '3': 'exhaust', '4': 'none', '5': 'exhaust' };
 }
 
 export function isDirectionalValve(type: CircuitComponent['type']): boolean {
@@ -81,6 +90,11 @@ export function resolveValveConfig(comp: Pick<CircuitComponent, 'type' | 'config
   const leftPilotPortId: '12' | '14' = comp.type === 'valve-32' && (body === '2/2' || body === '3/2') ? '12' : '14';
   const rightPilotPortId: '10' | '12' = leftPilotPortId === '12' ? '10' : '12';
 
+  const portTerminators: Record<string, PortTerminator> = {
+    ...getDefaultPortTerminators(body),
+    ...(cfg.portTerminators ?? {}),
+  };
+
   return {
     body,
     centerType,
@@ -89,39 +103,54 @@ export function resolveValveConfig(comp: Pick<CircuitComponent, 'type' | 'config
     right,
     leftPilotPortId,
     rightPilotPortId,
+    portTerminators,
   };
 }
 
 export function getActiveValvePorts(comp: Pick<CircuitComponent, 'type' | 'config'>): PortDef[] {
   const rv = resolveValveConfig(comp);
   const ports: PortDef[] = [];
+  const kindOf = (pid: string): 'power' | 'exhaust' =>
+    rv.portTerminators[pid] === 'exhaust' || rv.portTerminators[pid] === 'silencer'
+      ? 'exhaust'
+      : 'power';
 
+  // ISO 1219-1 / FluidSIM standard: all working ports attach strictly to the resting box
+  // (right box for 2-position valves, center box for 5/3 valves).
   if (rv.body === '2/2') {
     ports.push(
-      { id: '2', label: '2', dx: 0, dy: -26, kind: 'power' },
-      { id: '1', label: '1', dx: 0, dy: 26, kind: 'power' }
+      { id: '2', label: '2', dx: 16, dy: -26, kind: kindOf('2') },
+      { id: '1', label: '1', dx: 16, dy: 26, kind: kindOf('1') }
     );
   } else if (rv.body === '3/2') {
     ports.push(
-      { id: '2', label: '2', dx: 0, dy: -26, kind: 'power' },
-      { id: '1', label: '1', dx: 12, dy: 26, kind: 'power' },
-      { id: '3', label: '3', dx: -12, dy: 26, kind: 'exhaust' }
+      { id: '2', label: '2', dx: 9, dy: -26, kind: kindOf('2') },
+      { id: '1', label: '1', dx: 9, dy: 26, kind: kindOf('1') },
+      { id: '3', label: '3', dx: 23, dy: 26, kind: kindOf('3') }
     );
   } else if (rv.body === '4/2') {
     ports.push(
-      { id: '4', label: '4', dx: -16, dy: -26, kind: 'power' },
-      { id: '2', label: '2', dx: 16, dy: -26, kind: 'power' },
-      { id: '1', label: '1', dx: -12, dy: 26, kind: 'power' },
-      { id: '3', label: '3', dx: 12, dy: 26, kind: 'exhaust' }
+      { id: '4', label: '4', dx: 12, dy: -26, kind: kindOf('4') },
+      { id: '2', label: '2', dx: 28, dy: -26, kind: kindOf('2') },
+      { id: '1', label: '1', dx: 12, dy: 26, kind: kindOf('1') },
+      { id: '3', label: '3', dx: 28, dy: 26, kind: kindOf('3') }
+    );
+  } else if (rv.body === '5/2') {
+    ports.push(
+      { id: '4', label: '4', dx: 12, dy: -26, kind: kindOf('4') },
+      { id: '2', label: '2', dx: 28, dy: -26, kind: kindOf('2') },
+      { id: '5', label: '5', dx: 8, dy: 26, kind: kindOf('5') },
+      { id: '1', label: '1', dx: 20, dy: 26, kind: kindOf('1') },
+      { id: '3', label: '3', dx: 32, dy: 26, kind: kindOf('3') }
     );
   } else {
-    // 5/2 or 5/3
+    // 5/3: center resting box [-19..19]
     ports.push(
-      { id: '4', label: '4', dx: -16, dy: -26, kind: 'power' },
-      { id: '2', label: '2', dx: 16, dy: -26, kind: 'power' },
-      { id: '3', label: '3', dx: -20, dy: 26, kind: 'exhaust' },
-      { id: '1', label: '1', dx: 0, dy: 26, kind: 'power' },
-      { id: '5', label: '5', dx: 20, dy: 26, kind: 'exhaust' }
+      { id: '4', label: '4', dx: -8, dy: -26, kind: kindOf('4') },
+      { id: '2', label: '2', dx: 8, dy: -26, kind: kindOf('2') },
+      { id: '5', label: '5', dx: -12, dy: 26, kind: kindOf('5') },
+      { id: '1', label: '1', dx: 0, dy: 26, kind: kindOf('1') },
+      { id: '3', label: '3', dx: 12, dy: 26, kind: kindOf('3') }
     );
   }
 
@@ -165,6 +194,7 @@ export function applyValveConfigPatch(
     normallyOpen: boolean;
     left: ValveSideConfig;
     right: ValveSideConfig;
+    portTerminators: Record<string, PortTerminator>;
   }
 ): Partial<ComponentConfig> {
   const patch: Partial<ComponentConfig> = {
@@ -173,6 +203,7 @@ export function applyValveConfigPatch(
     normallyOpen: next.normallyOpen,
     leftActuation: { ...next.left },
     rightActuation: { ...next.right },
+    portTerminators: { ...next.portTerminators },
     // Sync legacy fields so existing code/inspectors remain consistent
     detent: isDetentSide(next.left),
     rollerTarget: next.left.rollerTarget ?? '',

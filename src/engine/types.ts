@@ -40,6 +40,7 @@ export type ThrottleDirection = 'A-to-B' | 'B-to-A';
 
 export type ValveBodyKind = '2/2' | '3/2' | '4/2' | '5/2' | '5/3';
 export type Valve53Center = 'closed' | 'exhaust' | 'pressure';
+export type PortTerminator = 'none' | 'exhaust' | 'silencer' | 'plugged';
 export type ManualActuationKind = 'none' | 'pushbutton' | 'detent-button' | 'lever' | 'pedal';
 export type MechanicalActuationKind = 'none' | 'roller' | 'idle-roller' | 'plunger';
 export type PneumaticElectricKind = 'none' | 'pilot' | 'solenoid';
@@ -75,6 +76,7 @@ export interface ComponentConfig {
   centerType?: Valve53Center;
   leftActuation?: ValveSideConfig;
   rightActuation?: ValveSideConfig;
+  portTerminators?: Record<string, PortTerminator>;
   // flow-control
   opening?: number; // 0.05 to 1.0
   throttleDir?: ThrottleDirection;

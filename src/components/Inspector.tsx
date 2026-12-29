@@ -72,11 +72,15 @@ export const Inspector: React.FC<InspectorProps> = ({
   return (
     <aside className="inspector">
       <div className="panel-title">{spec.name}</div>
+      {running && (
+        <div className="running-lock-banner">Running — Pause to edit</div>
+      )}
 
       <label className="field">
         <span>Label</span>
         <input
           type="text"
+          disabled={running}
           value={selected.label}
           onChange={(e) => onUpdate(selected.id, { label: e.target.value })}
         />
@@ -86,6 +90,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         <button
           type="button"
           className="btn"
+          disabled={running}
           title="Rotate 90° clockwise (Shortcut: R)"
           onClick={() => {
             const nextRot = (((selected.rotation ?? 0) + 90) % 360) as RotationDeg;
@@ -97,6 +102,7 @@ export const Inspector: React.FC<InspectorProps> = ({
         <button
           type="button"
           className="btn"
+          disabled={running}
           title="Duplicate component (Ctrl+D)"
           onClick={() => onDuplicate(selected.id)}
         >
@@ -144,6 +150,8 @@ export const Inspector: React.FC<InspectorProps> = ({
             <button
               type="button"
               className="btn btn-active full-width"
+              disabled={running}
+              title={running ? 'Pause simulation to configure valve' : 'Configure Valve'}
               onClick={() => onOpenConfigurator(selected.id)}
             >
               Configure Valve…
@@ -326,6 +334,8 @@ export const Inspector: React.FC<InspectorProps> = ({
             <button
               type="button"
               className="btn btn-active full-width"
+              disabled={running}
+              title={running ? 'Pause simulation to configure cylinder' : 'Configure Cylinder'}
               onClick={() => onOpenConfigurator(selected.id)}
             >
               Configure Cylinder…
@@ -664,6 +674,7 @@ export const Inspector: React.FC<InspectorProps> = ({
       <button
         type="button"
         className="btn btn-danger full-width"
+        disabled={running}
         onClick={() => onDelete(selected.id)}
       >
         Delete Component

@@ -262,17 +262,20 @@ export const App: React.FC = () => {
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (running) return;
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        if (running) return;
         e.preventDefault();
         handleRedo();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        if (running) return;
         if (selectedCompId) {
           e.preventDefault();
           handleDuplicateComponent(selectedCompId);
@@ -285,6 +288,7 @@ export const App: React.FC = () => {
         return;
       }
       if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'r') {
+        if (running) return;
         if (selectedCompId) {
           e.preventDefault();
           const cur = circuitRef.current.components.find((c) => c.id === selectedCompId);
@@ -300,6 +304,7 @@ export const App: React.FC = () => {
         setSelectedCompId(null);
         setSelectedConnId(null);
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (running) return;
         if (selectedCompId) {
           handleDeleteComponent(selectedCompId);
         } else if (selectedConnId) {
@@ -313,7 +318,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedCompId, selectedConnId, handleUndo, handleRedo, commitCircuit]);
+  }, [running, selectedCompId, selectedConnId, handleUndo, handleRedo, commitCircuit]);
 
   const loadPreset = (presetId: string) => {
     const found = PRESET_CIRCUITS.find((p) => p.id === presetId);
@@ -375,6 +380,7 @@ export const App: React.FC = () => {
   };
 
   const handleAddComponent = (type: ComponentType) => {
+    if (running) return;
     const spec = COMPONENT_SPECS[type];
     const id = `${type}-${Date.now().toString(36)}`;
     const cx = viewBox.x + viewBox.w / 2;
@@ -459,6 +465,7 @@ export const App: React.FC = () => {
     e.stopPropagation();
     setSelectedCompId(comp.id);
     setSelectedConnId(null);
+    if (running) return; // lock component dragging while simulation is running
     const pt = clientToSvg(e.clientX, e.clientY);
     dragRef.current = {
       compId: comp.id,
@@ -574,6 +581,7 @@ export const App: React.FC = () => {
     portId: string
   ) => {
     e.stopPropagation();
+    if (running) return; // lock wiring while simulation is running
     if (!wiringFrom) {
       setWiringFrom({ compId, portId });
       return;
@@ -627,6 +635,7 @@ export const App: React.FC = () => {
     comp: CircuitComponent
   ) => {
     e.stopPropagation();
+    if (running) return; // do not open configurator modals while simulation is running
     if (isDirectionalValve(comp.type) || comp.type === 'cylinder-da') {
       setSelectedCompId(comp.id);
       setConfiguringCompId(comp.id);
@@ -817,7 +826,15 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`btn ${running ? 'btn-active' : ''}`}
-            onClick={() => setRunning((r) => !r)}
+            onClick={() =>
+              setRunning((r) => {
+                if (!r) {
+                  setConfiguringCompId(null);
+                  setWiringFrom(null);
+                }
+                return !r;
+              })
+            }
           >
             {running ? 'Pause' : 'Run'}
           </button>
@@ -946,6 +963,8 @@ export const App: React.FC = () => {
                 key={type}
                 type="button"
                 className="palette-item"
+                disabled={running}
+                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
                 onClick={() => handleAddComponent(type)}
               >
                 <PaletteIcon type={type} />
@@ -961,6 +980,8 @@ export const App: React.FC = () => {
                 key={type}
                 type="button"
                 className="palette-item"
+                disabled={running}
+                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
                 onClick={() => handleAddComponent(type)}
               >
                 <PaletteIcon type={type} />
@@ -976,6 +997,8 @@ export const App: React.FC = () => {
                 key={type}
                 type="button"
                 className="palette-item"
+                disabled={running}
+                title={running ? 'Pause simulation to add components' : `Add ${spec.name}`}
                 onClick={() => handleAddComponent(type)}
               >
                 <PaletteIcon type={type} />
@@ -1095,7 +1118,7 @@ export const App: React.FC = () => {
                         className={`pipe-flow ${dp < 0 ? 'is-reverse' : ''}`}
                       />
                     )}
-                    {isSel && (
+                    {!running && isSel && (
                       <circle
                         cx={midX}
                         cy={midY}
