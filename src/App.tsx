@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CylinderConfiguratorModal } from './components/CylinderConfiguratorModal';
+import { DiagnosticsBomModal } from './components/DiagnosticsBomModal';
 import { Inspector } from './components/Inspector';
 import { IsoSymbol } from './components/IsoSymbol';
 import { PaletteIcon } from './components/PaletteIcon';
@@ -15,6 +16,7 @@ import {
 import { PRESET_CIRCUITS } from './engine/presets';
 import {
   createInitialSimState,
+  resetCounterState,
   setManualButton,
   stepSimulation,
 } from './engine/solver';
@@ -23,6 +25,7 @@ import type {
   CircuitComponent,
   ComponentConfig,
   ComponentType,
+  RotationDeg,
   SimState,
 } from './engine/types';
 import {
@@ -30,6 +33,12 @@ import {
   isDirectionalValve,
   resolveValveConfig,
 } from './engine/valveConfig';
+import {
+  computeCircuitBounds,
+  downloadHighResPng,
+  downloadStandaloneSvg,
+} from './utils/exportCircuit';
+import { buildShareUrl, decodeCircuitFromHash } from './utils/shareUrl';
 
 const PNEUMATIC_PALETTE: ComponentType[] = [
   'air-source',
@@ -38,6 +47,7 @@ const PNEUMATIC_PALETTE: ComponentType[] = [
   'flow-control',
   'quick-exhaust',
   'time-delay',
+  'sequence-valve',
   'shuttle-or',
   'twin-and',
   'pressure-gauge',
@@ -48,13 +58,40 @@ const ELECTRIC_PALETTE: ComponentType[] = [
   'elec-24v',
   'elec-0v',
   'elec-switch',
+  'elec-estop',
   'elec-contact',
   'elec-relay',
   'elec-solenoid',
+  'elec-timer',
+  'elec-counter',
+  'elec-lamp',
 ];
+
+const ANNOTATION_PALETTE: ComponentType[] = ['text-note'];
 
 const DEFAULT_VIEWBOX = { x: 0, y: 0, w: 820, h: 520 };
 const MAX_UNDO = 40;
+const AUTOSAVE_KEY = 'pneumaflow-autosave-v1';
+
+function loadAutoSavedCircuit(): Circuit | null {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Circuit>;
+    if (Array.isArray(parsed.components) && Array.isArray(parsed.connections)) {
+      return {
+        id: parsed.id || 'autosaved',
+        name: parsed.name || 'Untitled Circuit',
+        description: parsed.description || '',
+        components: parsed.components,
+        connections: parsed.connections,
+      };
+    }
+  } catch {
+    // ignore corrupt autosave
+  }
+  return null;
+}
 
 function snap(v: number): number {
   return Math.round(v / 10) * 10;
@@ -62,19 +99,28 @@ function snap(v: number): number {
 
 function buildOrthogonalPath(
   a: { x: number; y: number },
-  b: { x: number; y: number }
+  b: { x: number; y: number },
+  midOffset = 0
 ): string {
-  const midY = (a.y + b.y) / 2;
+  const midY = (a.y + b.y) / 2 + midOffset;
   return `M ${a.x} ${a.y} L ${a.x} ${midY} L ${b.x} ${midY} L ${b.x} ${b.y}`;
 }
 
 export const App: React.FC = () => {
-  const [circuit, setCircuit] = useState<Circuit>(() =>
-    structuredClone(PRESET_CIRCUITS[0])
-  );
-  const [simState, setSimState] = useState<SimState>(() =>
-    createInitialSimState(PRESET_CIRCUITS[0])
-  );
+  const [circuit, setCircuit] = useState<Circuit>(() => {
+    const shared = decodeCircuitFromHash(window.location.hash);
+    if (shared) return shared;
+    const saved = loadAutoSavedCircuit();
+    return saved ?? structuredClone(PRESET_CIRCUITS[0]);
+  });
+  const [simState, setSimState] = useState<SimState>(() => {
+    const shared = decodeCircuitFromHash(window.location.hash);
+    if (shared) return createInitialSimState(shared);
+    const saved = loadAutoSavedCircuit();
+    return createInitialSimState(saved ?? PRESET_CIRCUITS[0]);
+  });
+  const [shareCopied, setShareCopied] = useState(false);
+  const [showDiagModal, setShowDiagModal] = useState(false);
   const [running, setRunning] = useState(true);
   const [showDiagram, setShowDiagram] = useState(false);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
@@ -107,6 +153,12 @@ export const App: React.FC = () => {
     startClientX: number;
     startClientY: number;
     startVb: typeof DEFAULT_VIEWBOX;
+  } | null>(null);
+  const wireDragRef = useRef<{
+    connId: string;
+    baseMidY: number;
+    startSnapshot: Circuit;
+    moved: boolean;
   } | null>(null);
   const circuitRef = useRef(circuit);
   circuitRef.current = circuit;
@@ -167,7 +219,37 @@ export const App: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [running]);
 
-  // Keyboard shortcuts (Delete, Escape, Ctrl+Z / Ctrl+Y Undo/Redo)
+  // Auto-save circuit to localStorage (debounced)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(circuit));
+      } catch {
+        // ignore storage quota errors
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [circuit]);
+
+  // Load shared circuit if URL hash changes
+  useEffect(() => {
+    const onHashChange = () => {
+      const shared = decodeCircuitFromHash(window.location.hash);
+      if (shared) {
+        setCircuit(shared);
+        setSimState(createInitialSimState(shared));
+        setUndoStack([]);
+        setRedoStack([]);
+        setSelectedCompId(null);
+        setSelectedConnId(null);
+        setWiringFrom(null);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Keyboard shortcuts (Delete, Escape, R Rotate, Ctrl+Z / Ctrl+Y Undo/Redo)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -188,6 +270,29 @@ export const App: React.FC = () => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        if (selectedCompId) {
+          e.preventDefault();
+          handleDuplicateComponent(selectedCompId);
+        }
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        handleFitToView();
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'r') {
+        if (selectedCompId) {
+          e.preventDefault();
+          const cur = circuitRef.current.components.find((c) => c.id === selectedCompId);
+          if (cur) {
+            const nextRot = (((cur.rotation ?? 0) + 90) % 360) as RotationDeg;
+            handleUpdateComponent(selectedCompId, { rotation: nextRot });
+          }
+        }
         return;
       }
       if (e.key === 'Escape') {
@@ -224,6 +329,42 @@ export const App: React.FC = () => {
     setWiringFrom(null);
   };
 
+  const handleNewBlank = () => {
+    const blank: Circuit = {
+      id: `custom-${Date.now().toString(36)}`,
+      name: 'Untitled Circuit',
+      description: '',
+      components: [],
+      connections: [],
+    };
+    commitCircuit(() => blank);
+    setSimState(createInitialSimState(blank));
+    setViewBox(DEFAULT_VIEWBOX);
+    setSelectedCompId(null);
+    setSelectedConnId(null);
+    setWiringFrom(null);
+  };
+
+  const handleFitToView = () => {
+    const fit = computeCircuitBounds(circuitRef.current, 42);
+    setViewBox(fit);
+  };
+
+  const handleDuplicateComponent = (id: string) => {
+    const src = circuitRef.current.components.find((c) => c.id === id);
+    if (!src) return;
+    const copyId = `${src.type}-${Date.now().toString(36)}`;
+    const clone: CircuitComponent = {
+      ...structuredClone(src),
+      id: copyId,
+      x: snap(src.x + 30),
+      y: snap(src.y + 30),
+    };
+    commitCircuit((c) => ({ ...c, components: [...c.components, clone] }));
+    setSelectedCompId(copyId);
+    setSelectedConnId(null);
+  };
+
   const handleReset = () => {
     setSimState(createInitialSimState(circuit));
   };
@@ -253,7 +394,7 @@ export const App: React.FC = () => {
 
   const handleUpdateComponent = (
     id: string,
-    patch: { label?: string; config?: Partial<ComponentConfig> }
+    patch: { label?: string; rotation?: RotationDeg; config?: Partial<ComponentConfig> }
   ) => {
     commitCircuit((c) => {
       const nextComponents = c.components.map((comp) =>
@@ -261,6 +402,7 @@ export const App: React.FC = () => {
           ? {
               ...comp,
               label: patch.label ?? comp.label,
+              rotation: patch.rotation !== undefined ? patch.rotation : comp.rotation,
               config: patch.config
                 ? { ...comp.config, ...patch.config }
                 : comp.config,
@@ -341,6 +483,19 @@ export const App: React.FC = () => {
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent) => {
+    if (wireDragRef.current) {
+      const pt = clientToSvg(e.clientX, e.clientY);
+      const { connId, baseMidY } = wireDragRef.current;
+      const nextOffset = snap(pt.y - baseMidY);
+      wireDragRef.current.moved = true;
+      setCircuit((c) => ({
+        ...c,
+        connections: c.connections.map((cn) =>
+          cn.id === connId ? { ...cn, midOffset: nextOffset } : cn
+        ),
+      }));
+      return;
+    }
     if (dragRef.current) {
       const pt = clientToSvg(e.clientX, e.clientY);
       const { compId, offsetX, offsetY } = dragRef.current;
@@ -376,7 +531,13 @@ export const App: React.FC = () => {
       setUndoStack((u) => [...u.slice(-(MAX_UNDO - 1)), snap0]);
       setRedoStack([]);
     }
+    if (wireDragRef.current?.moved) {
+      const snap0 = wireDragRef.current.startSnapshot;
+      setUndoStack((u) => [...u.slice(-(MAX_UNDO - 1)), snap0]);
+      setRedoStack([]);
+    }
     dragRef.current = null;
+    wireDragRef.current = null;
     panRef.current = null;
   };
 
@@ -477,13 +638,15 @@ export const App: React.FC = () => {
     side: 'left' | 'right' = 'left'
   ) => {
     const detent =
-      comp.type === 'elec-switch'
-        ? Boolean(comp.config.detent)
-        : isDetentSide(
-            side === 'left'
-              ? resolveValveConfig(comp).left
-              : resolveValveConfig(comp).right
-          );
+      comp.type === 'elec-estop'
+        ? true
+        : comp.type === 'elec-switch'
+          ? Boolean(comp.config.detent)
+          : isDetentSide(
+              side === 'left'
+                ? resolveValveConfig(comp).left
+                : resolveValveConfig(comp).right
+            );
     if (detent) {
       setSimState((prev) => {
         const st = prev.compStates[comp.id];
@@ -503,13 +666,15 @@ export const App: React.FC = () => {
     side: 'left' | 'right' = 'left'
   ) => {
     const detent =
-      comp.type === 'elec-switch'
-        ? Boolean(comp.config.detent)
-        : isDetentSide(
-            side === 'left'
-              ? resolveValveConfig(comp).left
-              : resolveValveConfig(comp).right
-          );
+      comp.type === 'elec-estop'
+        ? true
+        : comp.type === 'elec-switch'
+          ? Boolean(comp.config.detent)
+          : isDetentSide(
+              side === 'left'
+                ? resolveValveConfig(comp).left
+                : resolveValveConfig(comp).right
+            );
     if (!detent) {
       setSimState((prev) => setManualButton(prev, comp.id, false, side));
     }
@@ -517,14 +682,40 @@ export const App: React.FC = () => {
 
   const handleExportSvg = () => {
     if (!svgRef.current) return;
-    const xml = new XMLSerializer().serializeToString(svgRef.current);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${circuit.id || 'pneumaflow-circuit'}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadStandaloneSvg(svgRef.current, circuit);
+  };
+
+  const handleExportPng = () => {
+    if (!svgRef.current) return;
+    void downloadHighResPng(svgRef.current, circuit, 3);
+  };
+
+  const handlePrintPdf = () => {
+    const prevVb = viewBox;
+    const fitVb = computeCircuitBounds(circuit, 36);
+    setSelectedCompId(null);
+    setSelectedConnId(null);
+    setViewBox(fitVb);
+    requestAnimationFrame(() => {
+      window.print();
+      setTimeout(() => setViewBox(prevVb), 250);
+    });
+  };
+
+  const handleShareUrl = async () => {
+    const url = buildShareUrl(circuit);
+    window.history.replaceState(null, '', url);
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      window.prompt('Copy shareable PneumaFlow link:', url);
+    }
+  };
+
+  const handleResetCounter = (compId: string) => {
+    setSimState((prev) => resetCounterState(prev, compId));
   };
 
   const handleSaveJson = () => {
@@ -589,15 +780,39 @@ export const App: React.FC = () => {
             value={
               PRESET_CIRCUITS.some((p) => p.id === circuit.id) ? circuit.id : ''
             }
-            onChange={(e) => loadPreset(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value) loadPreset(e.target.value);
+            }}
             className="preset-select"
           >
+            <option value="">Custom Circuit</option>
             {PRESET_CIRCUITS.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+
+          <input
+            type="text"
+            aria-label="Circuit name"
+            className="circuit-name-input"
+            value={circuit.name}
+            onChange={(e) =>
+              setCircuit((c) => ({ ...c, name: e.target.value }))
+            }
+            placeholder="Circuit name…"
+            title="Edit circuit name (used in Title Block & exports)"
+          />
+
+          <button
+            type="button"
+            className="btn"
+            onClick={handleNewBlank}
+            title="New blank canvas"
+          >
+            New
+          </button>
 
           <button
             type="button"
@@ -659,13 +874,45 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            className="btn"
+            onClick={handleFitToView}
+            title="Fit circuit to view (Shortcut: F)"
+          >
+            Fit
+          </button>
+          <button
+            type="button"
             className={`btn ${showDiagram ? 'btn-active' : ''}`}
             onClick={() => setShowDiagram((s) => !s)}
           >
             Diagram
           </button>
-          <button type="button" className="btn" onClick={handleExportSvg}>
+          <button
+            type="button"
+            className={`btn ${simState.conflicts.length > 0 ? 'btn-danger' : ''}`}
+            onClick={() => setShowDiagModal(true)}
+            title="Live Diagnostics & Bill of Materials (BOM)"
+          >
+            {simState.conflicts.length > 0
+              ? `Diag (${simState.conflicts.length}!)`
+              : 'BOM'}
+          </button>
+          <button type="button" className="btn" onClick={handleExportSvg} title="Export standalone SVG">
             SVG
+          </button>
+          <button type="button" className="btn" onClick={handleExportPng} title="Export 300-DPI PNG image">
+            PNG
+          </button>
+          <button type="button" className="btn" onClick={handlePrintPdf} title="Print / Save Vector PDF">
+            PDF
+          </button>
+          <button
+            type="button"
+            className={`btn ${shareCopied ? 'btn-active' : ''}`}
+            onClick={() => void handleShareUrl()}
+            title="Copy shareable circuit URL"
+          >
+            {shareCopied ? 'Copied!' : 'Share'}
           </button>
           <button type="button" className="btn" onClick={handleSaveJson}>
             Save
@@ -721,9 +968,28 @@ export const App: React.FC = () => {
               </button>
             );
           })}
+          <div className="panel-title panel-title-spaced">Annotations</div>
+          {ANNOTATION_PALETTE.map((type) => {
+            const spec = COMPONENT_SPECS[type];
+            return (
+              <button
+                key={type}
+                type="button"
+                className="palette-item"
+                onClick={() => handleAddComponent(type)}
+              >
+                <PaletteIcon type={type} />
+                <span>{spec.name}</span>
+              </button>
+            );
+          })}
         </aside>
 
         <main className="canvas-column">
+          <div className="print-header">
+            <strong>{circuit.name}</strong>
+            <span>PneumaFlow • ISO 1219-1 / IEC 60617</span>
+          </div>
           <div className="canvas-wrap">
             {wiringFrom && (
               <div className="wiring-banner">
@@ -779,14 +1045,21 @@ export const App: React.FC = () => {
                 const kB = portKey(conn.toComp, conn.toPort);
                 const pressA = simState.portPressures[kA] ?? 0;
                 const pressB = simState.portPressures[kB] ?? 0;
-                const pressurized = !isElec && Math.max(pressA, pressB) >= 1.8;
+                const maxP = Math.max(pressA, pressB);
+                const dp = pressA - pressB;
+                const hasFlow = !isElec && running && Math.abs(dp) > 0.015;
+                const pressurized = !isElec && maxP >= 1.8;
                 const energized =
                   isElec &&
                   Boolean(
                     simState.energizedPorts?.[kA] || simState.energizedPorts?.[kB]
                   );
                 const isSel = selectedConnId === conn.id;
-                const d = buildOrthogonalPath(pA, pB);
+                const offset = conn.midOffset ?? 0;
+                const d = buildOrthogonalPath(pA, pB, offset);
+                const midX = (pA.x + pB.x) / 2;
+                const baseMidY = (pA.y + pB.y) / 2;
+                const midY = baseMidY + offset;
 
                 return (
                   <g
@@ -797,7 +1070,17 @@ export const App: React.FC = () => {
                       setSelectedCompId(null);
                     }}
                   >
-                    <path d={d} className="pipe-hit" />
+                    <path d={d} className="pipe-hit">
+                      <title>
+                        {isElec
+                          ? `Wire (${cFrom.label}:${conn.fromPort} ↔ ${cTo.label}:${conn.toPort}): ${
+                              energized ? '24V DC' : '0V / Open'
+                            }`
+                          : `Pipe (${cFrom.label}:${conn.fromPort} ↔ ${cTo.label}:${conn.toPort}): ${maxP.toFixed(
+                              2
+                            )} bar${hasFlow ? ` (ΔP ${Math.abs(dp).toFixed(2)} bar)` : ''}`}
+                      </title>
+                    </path>
                     <path
                       d={d}
                       className={`${isElec ? 'wire' : 'pipe'} ${
@@ -806,6 +1089,40 @@ export const App: React.FC = () => {
                         isSel ? 'is-selected' : ''
                       }`}
                     />
+                    {hasFlow && (
+                      <path
+                        d={d}
+                        className={`pipe-flow ${dp < 0 ? 'is-reverse' : ''}`}
+                      />
+                    )}
+                    {isSel && (
+                      <circle
+                        cx={midX}
+                        cy={midY}
+                        r={5.5}
+                        className="wire-handle"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          wireDragRef.current = {
+                            connId: conn.id,
+                            baseMidY,
+                            startSnapshot: structuredClone(circuitRef.current),
+                            moved: false,
+                          };
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          commitCircuit((c) => ({
+                            ...c,
+                            connections: c.connections.map((cn) =>
+                              cn.id === conn.id ? { ...cn, midOffset: 0 } : cn
+                            ),
+                          }));
+                        }}
+                      >
+                        <title>Drag vertically to route pipe • Double-click to reset</title>
+                      </circle>
+                    )}
                   </g>
                 );
               })}
@@ -845,11 +1162,22 @@ export const App: React.FC = () => {
           portPressures={simState.portPressures}
           running={running}
           onUpdate={handleUpdateComponent}
+          onDuplicate={handleDuplicateComponent}
           onDelete={handleDeleteComponent}
           onToggleManual={handleButtonDown}
+          onResetCounter={handleResetCounter}
           onOpenConfigurator={(id) => setConfiguringCompId(id)}
         />
       </div>
+
+      {showDiagModal && (
+        <DiagnosticsBomModal
+          circuit={circuit}
+          simState={simState}
+          onSelectComponent={(id) => setSelectedCompId(id)}
+          onClose={() => setShowDiagModal(false)}
+        />
+      )}
 
       {configuringComp && isDirectionalValve(configuringComp.type) && (
         <ValveConfiguratorModal

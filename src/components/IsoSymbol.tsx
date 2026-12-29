@@ -46,9 +46,11 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         : spec.width;
   const ports = getComponentPorts(comp);
 
+  const rotation = comp.rotation ?? 0;
+
   return (
     <g
-      transform={`translate(${comp.x}, ${comp.y})`}
+      transform={`translate(${comp.x}, ${comp.y})${rotation ? ` rotate(${rotation})` : ''}`}
       className={`iso-comp ${selected ? 'is-selected' : ''} ${conflict ? 'is-conflict' : ''}`}
       onPointerDown={(e) => onPointerDownBody(e, comp)}
       onDoubleClick={(e) => onDoubleClickBody(e, comp)}
@@ -233,6 +235,73 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
+      {/* PRESSURE SEQUENCE VALVE (ISO 1219-1: adjustable spring + 3/2 valve) */}
+      {comp.type === 'sequence-valve' && (() => {
+        const active = runtime?.valvePos === 1;
+        const p12 = portPressures[portKey(comp.id, '12')] ?? 0;
+        const thresh = comp.config.thresholdBar ?? 4.5;
+        return (
+          <g>
+            <rect
+              x="-44"
+              y="-24"
+              width="88"
+              height="48"
+              rx="4"
+              className="iso-enclosure"
+            />
+            <rect
+              x="-16"
+              y="-14"
+              width="24"
+              height="28"
+              className={`iso-box ${active ? 'iso-box-active' : ''}`}
+            />
+            <rect
+              x="8"
+              y="-14"
+              width="24"
+              height="28"
+              className={`iso-box ${!active ? 'iso-box-active' : ''}`}
+            />
+            {/* Left box arrow (1->2) */}
+            <line x1="-2" y1="10" x2="-6" y2="-8" className="iso-stroke-thin" />
+            <polygon points="-6,-10 -9,-4 -3,-6" className="iso-arrow" />
+            {/* Right box arrow (2->3) */}
+            <line x1="20" y1="-8" x2="15" y2="9" className="iso-stroke-thin" />
+            <polygon points="15,11 19,6 13,5" className="iso-arrow" />
+            {/* Adjustable spring on right */}
+            <polyline
+              points="32,0 35,-4 38,4 41,-4 43,0"
+              className="iso-stroke-thin"
+              fill="none"
+            />
+            <line x1="33" y1="8" x2="42" y2="-8" className="iso-stroke-thin" />
+            <polygon points="43,-9 39,-6 42,-4" className="iso-arrow" />
+            {/* Pilot line 12 -> pressure sensor arrow */}
+            <line x1="-46" y1="6" x2="-28" y2="6" className="iso-stroke-thin" />
+            <line x1="-28" y1="6" x2="-28" y2="-6" className="iso-stroke-thin" />
+            <line x1="-28" y1="-6" x2="-16" y2="-6" className="iso-stroke-thin" />
+            <polygon points="-16,-6 -21,-9 -21,-3" className="iso-arrow" />
+            <text x="-31" y="18" textAnchor="middle" className="iso-tag">
+              ≥{thresh.toFixed(1)}b
+            </text>
+            {p12 > 0.1 && (
+              <text x="-31" y="-12" textAnchor="middle" className="iso-port-num">
+                {p12.toFixed(1)}
+              </text>
+            )}
+            <line x1="0" y1="-14" x2="0" y2="-30" className="iso-stroke" />
+            <line x1="12" y1="14" x2="12" y2="30" className="iso-stroke" />
+            <line x1="-12" y1="14" x2="-12" y2="30" className="iso-stroke" />
+            <polygon points="-12,30 -16,36 -8,36" className="iso-exhaust" />
+            <text x="0" y="47" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
       {/* PRESSURE GAUGE (MANOMETER) */}
       {comp.type === 'pressure-gauge' && (() => {
         const bar = portPressures[portKey(comp.id, '1')] ?? 0;
@@ -415,6 +484,188 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
           </g>
         );
       })()}
+
+      {/* ELECTRICAL: TIMER RELAY (IEC 60617 TON / TOF) */}
+      {comp.type === 'elec-timer' && (() => {
+        const on = Boolean(runtime?.energized);
+        const powered = Boolean(runtime?.coilPowered);
+        const mode = comp.config.timerMode ?? 'TON';
+        const delay = comp.config.delaySeconds ?? 2.0;
+        const elapsed = runtime?.timerElapsed ?? 0;
+        const prog = runtime?.timerProgress ?? 0;
+        return (
+          <g>
+            <line x1="0" y1="-24" x2="0" y2="-12" className="iso-stroke" />
+            <line x1="0" y1="12" x2="0" y2="24" className="iso-stroke" />
+            <rect
+              x="-22"
+              y="-12"
+              width="44"
+              height="24"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            {/* IEC 60617 left block: X for TON (On-Delay), solid fill for TOF (Off-Delay) */}
+            <line x1="-10" y1="-12" x2="-10" y2="12" className="iso-stroke-thin" />
+            {mode === 'TON' ? (
+              <>
+                <line x1="-22" y1="-12" x2="-10" y2="12" className="iso-stroke-thin" />
+                <line x1="-10" y1="-12" x2="-22" y2="12" className="iso-stroke-thin" />
+              </>
+            ) : (
+              <rect x="-22" y="-12" width="12" height="24" className="iso-arrow" />
+            )}
+            {/* Progress bar along bottom of coil */}
+            {prog > 0.01 && (
+              <rect
+                x="-9"
+                y="9"
+                width={30 * Math.min(1, prog)}
+                height="2.5"
+                className={on ? 'elec-progress-on' : 'iso-chamber-fill'}
+              />
+            )}
+            <text x="6" y="0" textAnchor="middle" className="iso-label">
+              {comp.config.coilTag || comp.label}
+            </text>
+            <text x="6" y="8.5" textAnchor="middle" className="iso-port-num">
+              {powered || elapsed > 0.01
+                ? `${elapsed.toFixed(1)}s`
+                : `${mode} ${delay.toFixed(1)}s`}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: PRESELECTION COUNTER RELAY (C1) */}
+      {comp.type === 'elec-counter' && (() => {
+        const on = Boolean(runtime?.energized);
+        const preset = Math.max(1, Math.round(comp.config.counterPreset ?? 3));
+        const count = runtime?.counterValue ?? 0;
+        return (
+          <g>
+            {/* A1 (Count) top-left, R1 (Reset) top-right, A2 (0V) bottom */}
+            <line x1="-14" y1="-24" x2="-14" y2="-12" className="iso-stroke" />
+            <line x1="14" y1="-24" x2="14" y2="-12" className="iso-stroke" />
+            <line x1="0" y1="12" x2="0" y2="24" className="iso-stroke" />
+            <rect
+              x="-24"
+              y="-12"
+              width="48"
+              height="24"
+              className={`iso-box ${on ? 'elec-coil-on' : ''}`}
+            />
+            <text x="-14" y="-14.5" textAnchor="middle" className="iso-port-num">
+              A1
+            </text>
+            <text x="14" y="-14.5" textAnchor="middle" className="iso-port-num">
+              R
+            </text>
+            <text x="0" y="-1" textAnchor="middle" className="iso-label">
+              {comp.config.coilTag || comp.label}
+            </text>
+            <text x="0" y="9" textAnchor="middle" className="iso-tag">
+              {count}/{preset}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: EMERGENCY STOP (MUSHROOM NC LATCHING) */}
+      {comp.type === 'elec-estop' && (() => {
+        const tripped = runtime?.manualPressed ?? false;
+        const closed = !tripped;
+        return (
+          <g
+            className="pushbutton-hit"
+            onPointerDown={(e) => {
+              if (running) {
+                e.stopPropagation();
+                onButtonDown(comp, 'left');
+              }
+            }}
+            onPointerUp={(e) => {
+              if (running) {
+                e.stopPropagation();
+                onButtonUp(comp, 'left');
+              }
+            }}
+          >
+            <rect x="-28" y="-22" width="56" height="44" fill="transparent" />
+            <line x1="0" y1="-24" x2="0" y2="-10" className="iso-stroke" />
+            <line x1="0" y1="10" x2="0" y2="24" className="iso-stroke" />
+            <line x1="0" y1="-10" x2="6" y2="-10" className="iso-stroke" />
+            <line
+              x1="0"
+              y1="10"
+              x2={closed ? 3 : -9}
+              y2="-10"
+              className={closed ? 'elec-blade-closed' : 'iso-stroke'}
+            />
+            {/* Stem + Red Mushroom Cap */}
+            <line
+              x1="-17"
+              y1="0"
+              x2={closed ? -2 : -6}
+              y2="0"
+              className="iso-stroke-thin"
+              strokeDasharray="2 2"
+            />
+            <path
+              d="M -17,-9 A 9,9 0 0,0 -17,9 Z"
+              className={`estop-cap ${tripped ? 'is-tripped' : ''}`}
+            />
+            <text x="11" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ELECTRICAL: INDICATOR LAMP (IEC 60617 H1) */}
+      {comp.type === 'elec-lamp' && (() => {
+        const lit = Boolean(runtime?.energized);
+        const color = comp.config.lampColor ?? 'green';
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-12" className="iso-stroke" />
+            <line x1="0" y1="12" x2="0" y2="22" className="iso-stroke" />
+            <circle
+              cx="0"
+              cy="0"
+              r="12"
+              className={`iso-box ${lit ? `lamp-on lamp-${color}` : ''}`}
+            />
+            <line x1="-8.5" y1="-8.5" x2="8.5" y2="8.5" className="iso-stroke-thin" />
+            <line x1="8.5" y1="-8.5" x2="-8.5" y2="8.5" className="iso-stroke-thin" />
+            <text x="17" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* CANVAS ANNOTATION: TEXT NOTE */}
+      {comp.type === 'text-note' && (
+        <g>
+          <rect
+            x="-58"
+            y="-14"
+            width="116"
+            height="28"
+            rx="3"
+            className="note-hit-box"
+          />
+          <text
+            x="0"
+            y="4"
+            textAnchor="middle"
+            className="canvas-note-text"
+            style={{ fontSize: `${comp.config.fontSize ?? 13}px` }}
+          >
+            {comp.config.noteText || comp.label}
+          </text>
+        </g>
+      )}
 
       {/* PORTS */}
       {ports.map((port) => {

@@ -7,16 +7,25 @@ export type ComponentType =
   | 'twin-and'
   | 'time-delay'
   | 'quick-exhaust'
+  | 'sequence-valve'
   | 'pressure-gauge'
   | 'cylinder-da'
   | 'elec-24v'
   | 'elec-0v'
   | 'elec-switch'
+  | 'elec-estop'
   | 'elec-contact'
   | 'elec-relay'
-  | 'elec-solenoid';
+  | 'elec-solenoid'
+  | 'elec-timer'
+  | 'elec-counter'
+  | 'elec-lamp'
+  | 'text-note';
 
 export type ContactType = 'NO' | 'NC';
+export type TimerMode = 'TON' | 'TOF';
+export type LampColor = 'green' | 'red' | 'amber' | 'blue';
+export type RotationDeg = 0 | 90 | 180 | 270;
 
 export type CylinderKind = 'double-acting' | 'single-acting';
 
@@ -69,8 +78,9 @@ export interface ComponentConfig {
   // flow-control
   opening?: number; // 0.05 to 1.0
   throttleDir?: ThrottleDirection;
-  // time-delay
+  // time-delay & sequence-valve
   delaySeconds?: number; // 0.2 to 10.0
+  thresholdBar?: number; // 1.0 to 9.0 bar for sequence-valve
   // cylinder-da / configurable cylinder
   cylinderKind?: CylinderKind;
   cushioning?: boolean;
@@ -82,8 +92,14 @@ export interface ComponentConfig {
   limitSwitches?: CylinderLimitSwitch[];
   // electro-pneumatics (24V / 0V)
   contactType?: ContactType; // 'NO' | 'NC'
-  linkTag?: string; // e.g. 'K1', 'a1' for elec-contact
-  coilTag?: string; // e.g. 'K1' for elec-relay, 'Y1' for elec-solenoid
+  linkTag?: string; // e.g. 'K1', 'a1', 'T1', 'C1' for elec-contact
+  coilTag?: string; // e.g. 'K1' for elec-relay, 'Y1' for elec-solenoid, 'T1' for elec-timer, 'C1' for elec-counter
+  timerMode?: TimerMode; // 'TON' (On-Delay) | 'TOF' (Off-Delay)
+  counterPreset?: number; // target pulse count for elec-counter
+  lampColor?: LampColor; // 'green' | 'red' | 'amber' | 'blue' for elec-lamp
+  // canvas annotation
+  noteText?: string;
+  fontSize?: number;
 }
 
 export interface CircuitComponent {
@@ -92,6 +108,7 @@ export interface CircuitComponent {
   label: string;
   x: number;
   y: number;
+  rotation?: RotationDeg;
   config: ComponentConfig;
 }
 
@@ -101,6 +118,7 @@ export interface Connection {
   fromPort: string;
   toComp: string;
   toPort: string;
+  midOffset?: number;
 }
 
 export interface Circuit {
@@ -124,10 +142,15 @@ export interface ComponentRuntimeState {
   velocity: number; // units/s
   chamberA: number; // bar
   chamberB: number; // bar
-  // Time-delay reservoir charge (0..1)
+  // Time-delay / electrical timer state
   timerProgress?: number;
+  timerElapsed?: number;
+  // Electrical counter state
+  counterValue?: number;
+  prevCountInput?: boolean;
   // Electrical coil/contact energized state
   energized?: boolean;
+  coilPowered?: boolean;
 }
 
 export interface HistorySample {

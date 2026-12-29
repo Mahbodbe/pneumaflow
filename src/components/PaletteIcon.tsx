@@ -62,6 +62,16 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
         </g>
       )}
 
+      {type === 'sequence-valve' && (
+        <g>
+          <rect x="3" y="3" width="30" height="18" rx="2" className="iso-enclosure" />
+          <line x1="4" y1="12" x2="12" y2="12" className="iso-stroke-thin" />
+          <rect x="12" y="6" width="8" height="12" className="iso-box" />
+          <rect x="20" y="6" width="8" height="12" className="iso-box" />
+          <line x1="29" y1="16" x2="33" y2="8" className="iso-stroke-thin" />
+        </g>
+      )}
+
       {type === 'time-delay' && (
         <g>
           <rect x="3" y="3" width="30" height="18" rx="2" className="iso-enclosure" />
@@ -160,6 +170,55 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
           <rect x="8" y="6" width="20" height="12" className="iso-box" />
           <line x1="11" y1="18" x2="16" y2="6" className="iso-stroke-thin" />
           <text x="21" y="15" textAnchor="middle" className="palette-glyph">Y1</text>
+        </g>
+      )}
+
+      {type === 'elec-timer' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="6" className="iso-stroke" />
+          <line x1="18" y1="18" x2="18" y2="22" className="iso-stroke" />
+          <rect x="6" y="6" width="24" height="12" className="iso-box" />
+          <line x1="12" y1="6" x2="12" y2="18" className="iso-stroke-thin" />
+          <line x1="6" y1="6" x2="12" y2="18" className="iso-stroke-thin" />
+          <line x1="12" y1="6" x2="6" y2="18" className="iso-stroke-thin" />
+          <text x="21" y="15" textAnchor="middle" className="palette-glyph">T1</text>
+        </g>
+      )}
+
+      {type === 'elec-counter' && (
+        <g>
+          <line x1="12" y1="2" x2="12" y2="6" className="iso-stroke" />
+          <line x1="24" y1="2" x2="24" y2="6" className="iso-stroke" />
+          <line x1="18" y1="18" x2="18" y2="22" className="iso-stroke" />
+          <rect x="6" y="6" width="24" height="12" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">C1</text>
+        </g>
+      )}
+
+      {type === 'elec-estop' && (
+        <g>
+          <line x1="22" y1="2" x2="22" y2="7" className="iso-stroke" />
+          <line x1="22" y1="17" x2="22" y2="22" className="iso-stroke" />
+          <line x1="22" y1="17" x2="24" y2="7" className="elec-blade-closed" />
+          <line x1="13" y1="12" x2="21" y2="12" className="iso-stroke-thin" strokeDasharray="2 1" />
+          <path d="M 13,6 A 6,6 0 0,0 13,18 Z" className="estop-cap" />
+        </g>
+      )}
+
+      {type === 'elec-lamp' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="5" className="iso-stroke" />
+          <line x1="18" y1="19" x2="18" y2="22" className="iso-stroke" />
+          <circle cx="18" cy="12" r="7" className="iso-box" />
+          <line x1="13" y1="7" x2="23" y2="17" className="iso-stroke-thin" />
+          <line x1="23" y1="7" x2="13" y2="17" className="iso-stroke-thin" />
+        </g>
+      )}
+
+      {type === 'text-note' && (
+        <g>
+          <rect x="5" y="4" width="26" height="16" rx="2" className="iso-enclosure" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">Abc</text>
         </g>
       )}
     </svg>

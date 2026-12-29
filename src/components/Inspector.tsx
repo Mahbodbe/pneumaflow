@@ -6,7 +6,10 @@ import type {
   ComponentConfig,
   ComponentRuntimeState,
   ContactType,
+  LampColor,
+  RotationDeg,
   ThrottleDirection,
+  TimerMode,
   ValveSideConfig,
 } from '../engine/types';
 import {
@@ -20,9 +23,14 @@ interface InspectorProps {
   runtime?: ComponentRuntimeState;
   portPressures: Record<string, number>;
   running: boolean;
-  onUpdate: (id: string, patch: { label?: string; config?: Partial<ComponentConfig> }) => void;
+  onUpdate: (
+    id: string,
+    patch: { label?: string; rotation?: RotationDeg; config?: Partial<ComponentConfig> }
+  ) => void;
+  onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onToggleManual: (comp: CircuitComponent, side: 'left' | 'right') => void;
+  onResetCounter: (id: string) => void;
   onOpenConfigurator: (compId: string) => void;
 }
 
@@ -49,8 +57,10 @@ export const Inspector: React.FC<InspectorProps> = ({
   portPressures,
   running,
   onUpdate,
+  onDuplicate,
   onDelete,
   onToggleManual,
+  onResetCounter,
   onOpenConfigurator,
 }) => {
   if (!selected) {
@@ -71,6 +81,28 @@ export const Inspector: React.FC<InspectorProps> = ({
           onChange={(e) => onUpdate(selected.id, { label: e.target.value })}
         />
       </label>
+
+      <div className="field-row">
+        <button
+          type="button"
+          className="btn"
+          title="Rotate 90° clockwise (Shortcut: R)"
+          onClick={() => {
+            const nextRot = (((selected.rotation ?? 0) + 90) % 360) as RotationDeg;
+            onUpdate(selected.id, { rotation: nextRot });
+          }}
+        >
+          Rotate ({selected.rotation ?? 0}°)
+        </button>
+        <button
+          type="button"
+          className="btn"
+          title="Duplicate component (Ctrl+D)"
+          onClick={() => onDuplicate(selected.id)}
+        >
+          Duplicate
+        </button>
+      </div>
 
       {selected.type === 'air-source' && (
         <label className="field">
@@ -256,6 +288,36 @@ export const Inspector: React.FC<InspectorProps> = ({
         </div>
       )}
 
+      {selected.type === 'sequence-valve' && (
+        <>
+          <label className="field">
+            <span>
+              Switching Threshold: {(selected.config.thresholdBar ?? 4.5).toFixed(1)} bar
+            </span>
+            <input
+              type="range"
+              min={1.0}
+              max={9.0}
+              step={0.5}
+              value={selected.config.thresholdBar ?? 4.5}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: { thresholdBar: Number(e.target.value) },
+                })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>
+              Pilot 12: <strong>{(portPressures[portKey(selected.id, '12')] ?? 0).toFixed(2)} bar</strong>
+            </div>
+            <div>
+              Output 2: <strong>{runtime?.valvePos === 1 ? 'Open (1→2)' : 'Exhaust (2→3)'}</strong>
+            </div>
+          </div>
+        </>
+      )}
+
       {selected.type === 'cylinder-da' && (() => {
         const isSingle = selected.config.cylinderKind === 'single-acting';
         const limits = resolveCylinderLimits(selected);
@@ -399,6 +461,203 @@ export const Inspector: React.FC<InspectorProps> = ({
               Coil: <strong>{runtime?.energized ? 'Energized (24V)' : 'Off (0V)'}</strong>
             </div>
           </div>
+        </>
+      )}
+
+      {selected.type === 'elec-timer' && (
+        <>
+          <label className="field">
+            <span>Timer Tag (e.g. T1)</span>
+            <input
+              type="text"
+              value={selected.config.coilTag ?? ''}
+              placeholder="T1"
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  label: e.target.value || selected.label,
+                  config: { coilTag: e.target.value },
+                })
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Timer Mode</span>
+            <select
+              value={selected.config.timerMode ?? 'TON'}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: { timerMode: e.target.value as TimerMode },
+                })
+              }
+            >
+              <option value="TON">TON — On-Delay</option>
+              <option value="TOF">TOF — Off-Delay</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Delay Time: {(selected.config.delaySeconds ?? 2).toFixed(1)} s</span>
+            <input
+              type="range"
+              min={0.2}
+              max={15}
+              step={0.2}
+              value={selected.config.delaySeconds ?? 2}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: { delaySeconds: Number(e.target.value) },
+                })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>
+              Coil: <strong>{runtime?.coilPowered ? 'Powered (24V)' : 'Off (0V)'}</strong>
+            </div>
+            <div>
+              Timer:{' '}
+              <strong>
+                {(runtime?.timerElapsed ?? 0).toFixed(2)}s / {(selected.config.delaySeconds ?? 2).toFixed(1)}s
+              </strong>
+            </div>
+            <div>
+              Contacts: <strong>{runtime?.energized ? 'Active' : 'Idle'}</strong>
+            </div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'elec-counter' && (
+        <>
+          <label className="field">
+            <span>Counter Tag (e.g. C1)</span>
+            <input
+              type="text"
+              value={selected.config.coilTag ?? ''}
+              placeholder="C1"
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  label: e.target.value || selected.label,
+                  config: { coilTag: e.target.value },
+                })
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Preset Count (1–99)</span>
+            <input
+              type="number"
+              min={1}
+              max={99}
+              step={1}
+              value={selected.config.counterPreset ?? 3}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: {
+                    counterPreset: Math.max(1, Math.min(99, Math.round(Number(e.target.value) || 1))),
+                  },
+                })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>
+              Count:{' '}
+              <strong>
+                {runtime?.counterValue ?? 0} / {Math.max(1, Math.round(selected.config.counterPreset ?? 3))}
+              </strong>
+            </div>
+            <div>
+              Contacts: <strong>{runtime?.energized ? 'Triggered' : 'Counting'}</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn full-width"
+            onClick={() => onResetCounter(selected.id)}
+          >
+            Reset Count to 0
+          </button>
+        </>
+      )}
+
+      {selected.type === 'elec-estop' && (
+        <>
+          <div className="telemetry-box">
+            <div>
+              Status:{' '}
+              <strong>
+                {runtime?.manualPressed ? 'TRIPPED (Open)' : 'Armed (NC Closed)'}
+              </strong>
+            </div>
+          </div>
+          {running && (
+            <button
+              type="button"
+              className={`btn full-width ${runtime?.manualPressed ? 'btn-danger' : ''}`}
+              onClick={() => onToggleManual(selected, 'left')}
+            >
+              {runtime?.manualPressed ? 'Release E-Stop' : 'Trip E-Stop'}
+            </button>
+          )}
+        </>
+      )}
+
+      {selected.type === 'elec-lamp' && (
+        <>
+          <label className="field">
+            <span>Lamp Color</span>
+            <select
+              value={selected.config.lampColor ?? 'green'}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: { lampColor: e.target.value as LampColor },
+                })
+              }
+            >
+              <option value="green">Green (Run / OK)</option>
+              <option value="red">Red (Fault / Stop)</option>
+              <option value="amber">Amber (Warning)</option>
+              <option value="blue">Blue (Info / Reset)</option>
+            </select>
+          </label>
+          <div className="telemetry-box">
+            <div>
+              State: <strong>{runtime?.energized ? 'ON (24V)' : 'OFF'}</strong>
+            </div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'text-note' && (
+        <>
+          <label className="field">
+            <span>Note Text</span>
+            <input
+              type="text"
+              value={selected.config.noteText ?? ''}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  label: e.target.value || 'Note',
+                  config: { noteText: e.target.value },
+                })
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Font Size: {selected.config.fontSize ?? 13}px</span>
+            <input
+              type="range"
+              min={10}
+              max={24}
+              step={1}
+              value={selected.config.fontSize ?? 13}
+              onChange={(e) =>
+                onUpdate(selected.id, {
+                  config: { fontSize: Number(e.target.value) },
+                })
+              }
+            />
+          </label>
         </>
       )}
 

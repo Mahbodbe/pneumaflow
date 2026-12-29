@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { decodeCircuitFromHash, encodeCircuitToHash } from '../utils/shareUrl';
+import { getPortWorldPos } from './components';
 import { PRESET_CIRCUITS } from './presets';
 import {
   createInitialSimState,
@@ -355,5 +357,190 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     expect(fastState.compStates['cylA'].position).toBeGreaterThan(0.85);
     expect(slowState.compStates['cylA'].position).toBeLessThan(0.3);
     expect(slowState.compStates['cylA'].chamberB).toBeGreaterThan(3.5);
+  });
+
+  it('rotates component port world positions accurately for 0/90/180/270 degrees', () => {
+    const base = {
+      type: 'flow-control' as const,
+      x: 100,
+      y: 200,
+      config: {},
+    };
+    // Port B is local (0, -26)
+    expect(getPortWorldPos({ ...base, rotation: 0 }, 'B')).toEqual({ x: 100, y: 174 });
+    expect(getPortWorldPos({ ...base, rotation: 90 }, 'B')).toEqual({ x: 126, y: 200 });
+    expect(getPortWorldPos({ ...base, rotation: 180 }, 'B')).toEqual({ x: 100, y: 226 });
+    expect(getPortWorldPos({ ...base, rotation: 270 }, 'B')).toEqual({ x: 74, y: 200 });
+  });
+
+  it('supports electrical TON (On-Delay) and TOF (Off-Delay) timers', () => {
+    const circuit = {
+      id: 'test-ton-tof',
+      name: 'TON/TOF Test',
+      description: 'Test electrical TON and TOF relays',
+      components: [
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 0, y: 0, config: {} },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 0, y: 200, config: {} },
+        { id: 'sw', type: 'elec-switch' as const, label: 'S1', x: 0, y: 60, config: { contactType: 'NO' as const } },
+        {
+          id: 'ton',
+          type: 'elec-timer' as const,
+          label: 'T1',
+          x: 0,
+          y: 120,
+          config: { coilTag: 'T1', timerMode: 'TON' as const, delaySeconds: 0.6 },
+        },
+        {
+          id: 'tof',
+          type: 'elec-timer' as const,
+          label: 'T2',
+          x: 80,
+          y: 120,
+          config: { coilTag: 'T2', timerMode: 'TOF' as const, delaySeconds: 0.6 },
+        },
+      ],
+      connections: [
+        { id: 'e1', fromComp: 'p24', fromPort: 'out', toComp: 'sw', toPort: 'top' },
+        { id: 'e2', fromComp: 'sw', fromPort: 'bot', toComp: 'ton', toPort: 'A1' },
+        { id: 'e3', fromComp: 'sw', fromPort: 'bot', toComp: 'tof', toPort: 'A1' },
+        { id: 'e4', fromComp: 'ton', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+        { id: 'e5', fromComp: 'tof', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+
+    let state = createInitialSimState(circuit);
+    // Energize switch for 0.3s -> TON still OFF, TOF immediately ON
+    state = setManualButton(state, 'sw', true);
+    state = runFor(circuit, state, 0.3);
+    expect(state.activeRelays?.['T1']).toBeFalsy();
+    expect(state.activeRelays?.['T2']).toBe(true);
+
+    // Hold another 0.4s (total 0.7s > 0.6s) -> TON turns ON
+    state = runFor(circuit, state, 0.4);
+    expect(state.activeRelays?.['T1']).toBe(true);
+    expect(state.activeRelays?.['T2']).toBe(true);
+
+    // Release switch -> TON drops immediately, TOF holds for 0.6s
+    state = setManualButton(state, 'sw', false);
+    state = runFor(circuit, state, 0.25);
+    expect(state.activeRelays?.['T1']).toBeFalsy();
+    expect(state.activeRelays?.['T2']).toBe(true);
+
+    // After total 0.75s off -> TOF drops too
+    state = runFor(circuit, state, 0.5);
+    expect(state.activeRelays?.['T2']).toBeFalsy();
+  });
+
+  it('executes Timed Dwell (TON T1) preset: holds extended for delay then retracts', () => {
+    const circuit = PRESET_CIRCUITS.find((p) => p.id === 'electro-timed-dwell')!;
+    expect(circuit).toBeDefined();
+    let state = createInitialSimState(circuit);
+
+    // Pulse Start (S1)
+    state = setManualButton(state, 'swStart', true);
+    state = runFor(circuit, state, 0.15);
+    state = setManualButton(state, 'swStart', false);
+
+    // Wait for cylinder to reach a1 and start dwell (~1.0s)
+    state = runFor(circuit, state, 1.0);
+    expect(state.compStates['cylA'].position).toBeGreaterThan(0.95);
+    expect(state.activeRelays?.['T1']).toBeFalsy();
+
+    // After 1.5s dwell + retract time -> cylinder must be retracted back to 0!
+    state = runFor(circuit, state, 2.4);
+    expect(state.compStates['cylA'].position).toBeLessThan(0.1);
+  });
+
+  it('executes exactly 3 cycles and stops in 3-Cycle Batch Counter (C1) preset', () => {
+    const circuit = PRESET_CIRCUITS.find((p) => p.id === 'electro-batch-counter')!;
+    expect(circuit).toBeDefined();
+    let state = createInitialSimState(circuit);
+
+    state = setManualButton(state, 'swRun', true);
+    state = runFor(circuit, state, 9.0);
+
+    expect(state.compStates['cntC1'].counterValue).toBe(3);
+    expect(state.activeRelays?.['C1']).toBe(true);
+    expect(state.compStates['cylA'].position).toBeLessThan(0.1);
+
+    // Press Reset (S2) -> counter resets to 0 and cycle resumes
+    state = setManualButton(state, 'swRst', true);
+    state = runFor(circuit, state, 0.1);
+    state = setManualButton(state, 'swRst', false);
+    expect(state.compStates['cntC1'].counterValue).toBe(0);
+    expect(state.activeRelays?.['C1']).toBeFalsy();
+  });
+
+  it('round-trips circuit with rotation and timer/counter config via URL hash', () => {
+    const src = structuredClone(PRESET_CIRCUITS.find((p) => p.id === 'electro-batch-counter')!);
+    src.components[0].rotation = 90;
+    const hash = encodeCircuitToHash(src);
+    expect(hash.startsWith('#circuit=')).toBe(true);
+
+    const decoded = decodeCircuitFromHash(hash);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.id).toBe(src.id);
+    expect(decoded?.components.length).toBe(src.components.length);
+    expect(decoded?.connections.length).toBe(src.connections.length);
+    expect(decoded?.components[0].rotation).toBe(90);
+    expect(decoded?.components.find((c) => c.id === 'cntC1')?.config.counterPreset).toBe(3);
+  });
+
+  it('triggers Pressure Sequence Valve at thresholdBar in Clamp-then-Stamp preset', () => {
+    const circuit = PRESET_CIRCUITS.find((p) => p.id === 'pressure-sequence-clamp')!;
+    expect(circuit).toBeDefined();
+    let state = createInitialSimState(circuit);
+
+    // Initially both retracted
+    state = runFor(circuit, state, 0.2);
+    expect(state.compStates['cylA'].position).toBeLessThan(0.05);
+    expect(state.compStates['cylB'].position).toBeLessThan(0.05);
+    expect(state.compStates['seq1'].valvePos).toBe(0);
+
+    // Engage S1 (Clamp) -> Clamp A extends, pressure builds >= 4.5 bar -> seq1 opens -> Stamp B extends
+    state = setManualButton(state, 'btnS1', true);
+    state = runFor(circuit, state, 2.0);
+    expect(state.compStates['cylA'].position).toBeGreaterThan(0.95);
+    expect(state.compStates['seq1'].valvePos).toBe(1);
+    expect(state.compStates['cylB'].position).toBeGreaterThan(0.95);
+
+    // Release S1 -> pressure drops -> seq1 closes -> both cylinders retract
+    state = setManualButton(state, 'btnS1', false);
+    state = runFor(circuit, state, 2.0);
+    expect(state.compStates['seq1'].valvePos).toBe(0);
+    expect(state.compStates['cylA'].position).toBeLessThan(0.1);
+    expect(state.compStates['cylB'].position).toBeLessThan(0.1);
+  });
+
+  it('trips Emergency Stop (NC) to cut power to Indicator Lamp (H1)', () => {
+    const circuit = {
+      id: 'test-estop-lamp',
+      name: 'E-Stop & Lamp Test',
+      description: 'Test NC E-Stop and 24V Indicator Lamp',
+      components: [
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 0, y: 0, config: {} },
+        { id: 'es', type: 'elec-estop' as const, label: 'E-Stop', x: 0, y: 60, config: { contactType: 'NC' as const, detent: true } },
+        { id: 'h1', type: 'elec-lamp' as const, label: 'H1', x: 0, y: 120, config: { lampColor: 'green' as const } },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 0, y: 180, config: {} },
+      ],
+      connections: [
+        { id: 'e1', fromComp: 'p24', fromPort: 'out', toComp: 'es', toPort: 'top', midOffset: 20 },
+        { id: 'e2', fromComp: 'es', fromPort: 'bot', toComp: 'h1', toPort: 'X1' },
+        { id: 'e3', fromComp: 'h1', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+
+    // URL hash should also preserve connection midOffset
+    const decoded = decodeCircuitFromHash(encodeCircuitToHash(circuit));
+    expect(decoded?.connections[0].midOffset).toBe(20);
+
+    let state = createInitialSimState(circuit);
+    state = runFor(circuit, state, 0.1);
+    expect(state.compStates['h1'].energized).toBe(true);
+
+    // Trip E-Stop -> Lamp turns OFF
+    state = setManualButton(state, 'es', true);
+    state = runFor(circuit, state, 0.1);
+    expect(state.compStates['h1'].energized).toBe(false);
   });
 });

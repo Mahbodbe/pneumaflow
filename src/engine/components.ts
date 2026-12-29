@@ -130,6 +130,22 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ],
     defaultConfig: {},
   },
+  'sequence-valve': {
+    type: 'sequence-valve',
+    name: 'Pressure Sequence Valve',
+    shortName: 'Seq',
+    width: 96,
+    height: 68,
+    ports: [
+      { id: '2', label: '2', dx: 0, dy: -30, kind: 'power' },
+      { id: '1', label: '1', dx: 12, dy: 30, kind: 'power' },
+      { id: '3', label: '3', dx: -12, dy: 30, kind: 'exhaust' },
+      { id: '12', label: '12', dx: -46, dy: 6, kind: 'pilot' },
+    ],
+    defaultConfig: {
+      thresholdBar: 4.5,
+    },
+  },
   'pressure-gauge': {
     type: 'pressure-gauge',
     name: 'Pressure Gauge',
@@ -188,6 +204,21 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       detent: false,
     },
   },
+  'elec-estop': {
+    type: 'elec-estop',
+    name: 'Emergency Stop (NC)',
+    shortName: 'E-Stop',
+    width: 60,
+    height: 56,
+    ports: [
+      { id: 'top', label: '1', dx: 0, dy: -24, kind: 'electric' },
+      { id: 'bot', label: '2', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      contactType: 'NC',
+      detent: true,
+    },
+  },
   'elec-contact': {
     type: 'elec-contact',
     name: 'Relay / Limit Contact',
@@ -231,6 +262,64 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       coilTag: 'Y1',
     },
   },
+  'elec-timer': {
+    type: 'elec-timer',
+    name: 'Timer Relay (TON/TOF)',
+    shortName: 'T1',
+    width: 64,
+    height: 54,
+    ports: [
+      { id: 'A1', label: 'A1', dx: 0, dy: -24, kind: 'electric' },
+      { id: 'A2', label: 'A2', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      coilTag: 'T1',
+      timerMode: 'TON',
+      delaySeconds: 2.0,
+    },
+  },
+  'elec-counter': {
+    type: 'elec-counter',
+    name: 'Counter Relay (C)',
+    shortName: 'C1',
+    width: 68,
+    height: 56,
+    ports: [
+      { id: 'A1', label: 'A1 (Cnt)', dx: -14, dy: -24, kind: 'electric' },
+      { id: 'R1', label: 'R1 (Rst)', dx: 14, dy: -24, kind: 'electric' },
+      { id: 'A2', label: 'A2 (0V)', dx: 0, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      coilTag: 'C1',
+      counterPreset: 3,
+    },
+  },
+  'elec-lamp': {
+    type: 'elec-lamp',
+    name: 'Indicator Lamp (H)',
+    shortName: 'H1',
+    width: 52,
+    height: 52,
+    ports: [
+      { id: 'X1', label: 'X1', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'X2', label: 'X2', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {
+      lampColor: 'green',
+    },
+  },
+  'text-note': {
+    type: 'text-note',
+    name: 'Text Label / Note',
+    shortName: 'Note',
+    width: 110,
+    height: 28,
+    ports: [],
+    defaultConfig: {
+      noteText: 'Group I',
+      fontSize: 13,
+    },
+  },
 };
 
 export function isElectricComponent(type: ComponentType): boolean {
@@ -253,12 +342,25 @@ export function getComponentPorts(
   return COMPONENT_SPECS[comp.type].ports;
 }
 
+export function rotateLocalPoint(
+  dx: number,
+  dy: number,
+  rotation: number = 0
+): { dx: number; dy: number } {
+  const r = ((rotation % 360) + 360) % 360;
+  if (r === 90) return { dx: -dy, dy: dx };
+  if (r === 180) return { dx: -dx, dy: -dy };
+  if (r === 270) return { dx: dy, dy: -dx };
+  return { dx, dy };
+}
+
 export function getPortWorldPos(
-  comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y'>,
+  comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y' | 'rotation'>,
   portId: string
 ): { x: number; y: number } | null {
   const ports = getComponentPorts(comp);
   const port = ports.find((p) => p.id === portId);
   if (!port) return null;
-  return { x: comp.x + port.dx, y: comp.y + port.dy };
+  const rot = rotateLocalPoint(port.dx, port.dy, comp.rotation ?? 0);
+  return { x: comp.x + rot.dx, y: comp.y + rot.dy };
 }

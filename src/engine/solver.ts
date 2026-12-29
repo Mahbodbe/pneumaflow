@@ -51,7 +51,11 @@ export function createInitialSimState(circuit: Circuit): SimState {
       chamberA: 0,
       chamberB: 0,
       timerProgress: 0,
+      timerElapsed: 0,
+      counterValue: 0,
+      prevCountInput: false,
       energized: false,
+      coilPowered: false,
     };
   }
 
@@ -90,6 +94,22 @@ export function setManualButton(
   };
 }
 
+export function resetCounterState(state: SimState, compId: string): SimState {
+  const prev = state.compStates[compId];
+  if (!prev) return state;
+  return {
+    ...state,
+    compStates: {
+      ...state.compStates,
+      [compId]: {
+        ...prev,
+        counterValue: 0,
+        energized: false,
+      },
+    },
+  };
+}
+
 export function stepSimulation(
   circuit: Circuit,
   prevState: SimState,
@@ -117,7 +137,11 @@ export function stepSimulation(
           chamberA: 0,
           chamberB: 0,
           timerProgress: 0,
+          timerElapsed: 0,
+          counterValue: 0,
+          prevCountInput: false,
           energized: false,
+          coilPowered: false,
         };
     if (!isElectricComponent(comp.type)) {
       for (const port of getComponentPorts(comp)) {
@@ -209,6 +233,13 @@ export function stepSimulation(
             if (closed) {
               addEEdge(portKey(comp.id, 'top'), portKey(comp.id, 'bot'));
             }
+          } else if (comp.type === 'elec-estop') {
+            // Emergency Stop is always latching NC: closed until pressed
+            const closed = !st.manualPressed;
+            st.energized = closed;
+            if (closed) {
+              addEEdge(portKey(comp.id, 'top'), portKey(comp.id, 'bot'));
+            }
           } else if (comp.type === 'elec-contact') {
             const tag = comp.config.linkTag?.trim() ?? '';
             const triggered = Boolean(tag && (activeRelays[tag] || activeLimits[tag]));
@@ -234,11 +265,93 @@ export function stepSimulation(
               (reach24.has(kA1) && reach0.has(kA2)) ||
               (reach24.has(kA2) && reach0.has(kA1));
             compStates[comp.id].energized = energized;
+            compStates[comp.id].coilPowered = energized;
             const tag = comp.config.coilTag?.trim() ?? '';
             if (energized && tag) {
               if (comp.type === 'elec-relay') nextRelays[tag] = true;
               else nextSolenoids[tag] = true;
             }
+          } else if (comp.type === 'elec-timer') {
+            const st = compStates[comp.id];
+            const kA1 = portKey(comp.id, 'A1');
+            const kA2 = portKey(comp.id, 'A2');
+            const powered =
+              (reach24.has(kA1) && reach0.has(kA2)) ||
+              (reach24.has(kA2) && reach0.has(kA1));
+            st.coilPowered = powered;
+            const mode = comp.config.timerMode ?? 'TON';
+            const delay = Math.max(0.1, comp.config.delaySeconds ?? 2.0);
+
+            if (pass === 2) {
+              let elapsed = st.timerElapsed ?? 0;
+              if (mode === 'TON') {
+                if (powered) {
+                  elapsed = Math.min(delay, elapsed + subDt);
+                  st.energized = elapsed >= delay - 1e-6;
+                } else {
+                  elapsed = 0;
+                  st.energized = false;
+                }
+              } else {
+                // TOF (Off-Delay): output turns ON immediately on power, holds for delay after power-off
+                if (powered) {
+                  elapsed = delay;
+                  st.energized = true;
+                } else {
+                  elapsed = Math.max(0, elapsed - subDt);
+                  st.energized = elapsed > 1e-6;
+                }
+              }
+              st.timerElapsed = elapsed;
+              st.timerProgress = delay > 0 ? elapsed / delay : 0;
+            } else if (mode === 'TOF' && powered) {
+              st.energized = true;
+            } else if (mode === 'TON' && !powered) {
+              st.energized = false;
+            }
+
+            const tag = comp.config.coilTag?.trim() ?? '';
+            if (st.energized && tag) {
+              nextRelays[tag] = true;
+            }
+          } else if (comp.type === 'elec-counter') {
+            const st = compStates[comp.id];
+            const kA1 = portKey(comp.id, 'A1');
+            const kR1 = portKey(comp.id, 'R1');
+            const kA2 = portKey(comp.id, 'A2');
+            const countPowered =
+              (reach24.has(kA1) && reach0.has(kA2)) ||
+              (reach24.has(kA2) && reach0.has(kA1));
+            const resetPowered =
+              (reach24.has(kR1) && reach0.has(kA2)) ||
+              (reach24.has(kA2) && reach0.has(kR1));
+            st.coilPowered = countPowered;
+            const preset = Math.max(1, Math.round(comp.config.counterPreset ?? 3));
+
+            if (pass === 2) {
+              let count = st.counterValue ?? 0;
+              if (resetPowered) {
+                count = 0;
+              } else if (countPowered && !st.prevCountInput) {
+                count += 1;
+              }
+              st.prevCountInput = countPowered;
+              st.counterValue = count;
+              st.energized = count >= preset;
+            }
+
+            const tag = comp.config.coilTag?.trim() ?? '';
+            if (st.energized && tag) {
+              nextRelays[tag] = true;
+            }
+          } else if (comp.type === 'elec-lamp') {
+            const kX1 = portKey(comp.id, 'X1');
+            const kX2 = portKey(comp.id, 'X2');
+            const lit =
+              (reach24.has(kX1) && reach0.has(kX2)) ||
+              (reach24.has(kX2) && reach0.has(kX1));
+            compStates[comp.id].energized = lit;
+            compStates[comp.id].coilPowered = lit;
           }
         }
         activeRelays = nextRelays;
@@ -274,6 +387,21 @@ export function stepSimulation(
         }
         st.timerProgress = prog;
         st.valvePos = prog >= 0.999 ? 1 : 0;
+        st.signalConflict = false;
+        continue;
+      }
+
+      if (comp.type === 'sequence-valve') {
+        const p12 = pressures[portKey(comp.id, '12')] ?? 0;
+        const threshold = Math.max(0.5, comp.config.thresholdBar ?? 4.5);
+        const hysteresis = 0.25;
+        if (st.valvePos === 1) {
+          if (p12 < Math.max(0.2, threshold - hysteresis)) {
+            st.valvePos = 0;
+          }
+        } else if (p12 >= threshold) {
+          st.valvePos = 1;
+        }
         st.signalConflict = false;
         continue;
       }
@@ -462,6 +590,16 @@ export function stepSimulation(
           ? st.valvePos === 0
           : st.valvePos === 1;
         if (isOpen) {
+          addEdge(k1, k2, 24);
+        } else {
+          addEdge(k2, k3, 24);
+        }
+      } else if (comp.type === 'sequence-valve') {
+        const k1 = portKey(comp.id, '1');
+        const k2 = portKey(comp.id, '2');
+        const k3 = portKey(comp.id, '3');
+        fixedNodes.set(k3, 0);
+        if (st.valvePos === 1) {
           addEdge(k1, k2, 24);
         } else {
           addEdge(k2, k3, 24);
