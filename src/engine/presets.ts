@@ -1,4 +1,7 @@
+import { generateCascadeCircuit } from './cascadeGenerator';
 import type { Circuit } from './types';
+
+const CASCADE_3G = generateCascadeCircuit('A+ B+ B- C+ C- A-').circuit!;
 
 export const PRESET_CIRCUITS: Circuit[] = [
   {
@@ -984,6 +987,86 @@ export const PRESET_CIRCUITS: Circuit[] = [
       { id: 'c10', fromComp: 'seq1', fromPort: '2', toComp: 'v52B', toPort: '14' },
       { id: 'c11', fromComp: 'v52B', fromPort: '4', toComp: 'cylB', toPort: 'A' },
       { id: 'c12', fromComp: 'v52B', fromPort: '2', toComp: 'cylB', toPort: 'B' },
+    ],
+  },
+  {
+    ...CASCADE_3G,
+    id: 'cascade-3-group',
+    name: '10. 3-Group Cascade (A+ B+ B- C+ C- A-)',
+    description:
+      'Press Start to run a 3-cylinder, 3-group conflict-free pneumatic Cascade cycle (A+ B+ | B- C+ | C- A-).',
+  },
+  {
+    id: 'vacuum-pick-place',
+    name: '11. Vacuum Pick & Place (Venturi + P/E)',
+    description:
+      'Toggle S1 (Suction) to energize the Venturi Vacuum Generator. The Pressure-to-Electric switch (B1) confirms supply pressure and lights H1 with live Voltmeter & Ammeter readouts.',
+    components: [
+      { id: 'src', type: 'air-source', label: '6 bar', x: 90, y: 360, config: { supplyBar: 6 } },
+      { id: 'frl', type: 'air-frl', label: 'FRL', x: 190, y: 360, config: { regulatedBar: 5.5 } },
+      { id: 'v32', type: 'valve-32', label: 'S1 (Vac)', x: 200, y: 240, config: { actuation32: 'pushbutton', detent: true } },
+      { id: 'vac', type: 'vacuum-gen', label: 'Venturi', x: 200, y: 120, config: {} },
+      { id: 'pe', type: 'elec-pressure-switch', label: 'B1 (P/E)', x: 380, y: 180, config: { thresholdBar: 4.0, contactType: 'NO' } },
+      { id: 'p24', type: 'elec-24v', label: '+24V', x: 500, y: 60, config: {} },
+      { id: 'p0', type: 'elec-0v', label: '0V', x: 500, y: 390, config: {} },
+      { id: 'amp', type: 'elec-ammeter', label: 'A1', x: 500, y: 160, config: {} },
+      { id: 'lamp', type: 'elec-lamp', label: 'H1 (OK)', x: 500, y: 270, config: { lampColor: 'green' } },
+      { id: 'volt', type: 'elec-voltmeter', label: 'V1', x: 610, y: 270, config: {} },
+    ],
+    connections: [
+      { id: 'vp1', fromComp: 'src', fromPort: '1', toComp: 'frl', toPort: '1' },
+      { id: 'vp2', fromComp: 'frl', fromPort: '2', toComp: 'v32', toPort: '1' },
+      { id: 'vp3', fromComp: 'v32', fromPort: '2', toComp: 'vac', toPort: '1' },
+      { id: 'vp4', fromComp: 'v32', fromPort: '2', toComp: 'pe', toPort: '1' },
+      { id: 've1', fromComp: 'p24', fromPort: 'out', toComp: 'pe', toPort: 'top' },
+      { id: 've2', fromComp: 'pe', fromPort: 'bot', toComp: 'amp', toPort: 'in' },
+      { id: 've3', fromComp: 'amp', fromPort: 'out', toComp: 'lamp', toPort: 'X1' },
+      { id: 've4', fromComp: 'lamp', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+      { id: 've5', fromComp: 'amp', fromPort: 'out', toComp: 'volt', toPort: 'pos' },
+      { id: 've6', fromComp: 'volt', fromPort: 'neg', toComp: 'p0', toPort: 'in' },
+    ],
+  },
+  {
+    id: 'grafcet-auto-cycle',
+    name: '12. GRAFCET Auto-Cycle (IEC 60848)',
+    description:
+      'IEC 60848 Sequential Function Chart: S0 (Wait) → a0 → S1 (Extend Y1) → a1 & t>0.8s → S2 (Retract Y2) → a0 → loops automatically.',
+    components: [
+      { id: 'src', type: 'air-source', label: '6 bar', x: 180, y: 360, config: { supplyBar: 6 } },
+      {
+        id: 'v52',
+        type: 'valve-52',
+        label: '5/2 Y1/Y2',
+        x: 180,
+        y: 250,
+        config: {
+          valveBody: '5/2',
+          leftActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y1' },
+          rightActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y2' },
+        },
+      },
+      { id: 'cylA', type: 'cylinder-da', label: 'Cyl A', x: 180, y: 120, config: { strokeLabel: 'A', limitStart: 'a0', limitEnd: 'a1' } },
+      { id: 's0', type: 'grafcet-step', label: 'S0', x: 460, y: 70, config: { initialStep: true } },
+      { id: 't1', type: 'grafcet-transition', label: 'T1', x: 460, y: 140, config: { condition: 'a0' } },
+      { id: 's1', type: 'grafcet-step', label: 'S1', x: 460, y: 210, config: { initialStep: false } },
+      { id: 'actY1', type: 'grafcet-action', label: 'Y1', x: 565, y: 210, config: { actionTag: 'Y1' } },
+      { id: 't2', type: 'grafcet-transition', label: 'T2', x: 460, y: 280, config: { condition: 'a1 & t>0.8' } },
+      { id: 's2', type: 'grafcet-step', label: 'S2', x: 460, y: 350, config: { initialStep: false } },
+      { id: 'actY2', type: 'grafcet-action', label: 'Y2', x: 565, y: 350, config: { actionTag: 'Y2' } },
+      { id: 't3', type: 'grafcet-transition', label: 'T3', x: 460, y: 420, config: { condition: 'a0' } },
+    ],
+    connections: [
+      { id: 'gp1', fromComp: 'src', fromPort: '1', toComp: 'v52', toPort: '1' },
+      { id: 'gp2', fromComp: 'v52', fromPort: '4', toComp: 'cylA', toPort: 'A' },
+      { id: 'gp3', fromComp: 'v52', fromPort: '2', toComp: 'cylA', toPort: 'B' },
+      { id: 'gf1', fromComp: 's0', fromPort: 'out', toComp: 't1', toPort: 'in' },
+      { id: 'gf2', fromComp: 't1', fromPort: 'out', toComp: 's1', toPort: 'in' },
+      { id: 'gf3', fromComp: 's1', fromPort: 'act', toComp: 'actY1', toPort: 'in' },
+      { id: 'gf4', fromComp: 's1', fromPort: 'out', toComp: 't2', toPort: 'in' },
+      { id: 'gf5', fromComp: 't2', fromPort: 'out', toComp: 's2', toPort: 'in' },
+      { id: 'gf6', fromComp: 's2', fromPort: 'act', toComp: 'actY2', toPort: 'in' },
+      { id: 'gf7', fromComp: 's2', fromPort: 'out', toComp: 't3', toPort: 'in' },
+      { id: 'gf8', fromComp: 't3', fromPort: 'out', toComp: 's0', toPort: 'in', midOffset: -195 },
     ],
   },
 ];

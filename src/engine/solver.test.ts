@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCircuitFromHash, encodeCircuitToHash } from '../utils/shareUrl';
+import { generateCascadeCircuit } from './cascadeGenerator';
 import { getComponentPorts, getPortWorldPos } from './components';
 import { PRESET_CIRCUITS } from './presets';
 import {
@@ -749,5 +750,164 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     expect(state.activeRelays?.['K1']).toBe(true);
     expect(state.compStates['hNo'].energized).toBe(true);
     expect(state.compStates['hNc'].energized).toBe(false);
+  });
+
+  it('auto-generates and executes a conflict-free 3-Group Cascade (A+ B+ B- C+ C- A-)', () => {
+    const { circuit, analysis } = generateCascadeCircuit('A+ B+ B- C+ C- A-');
+    expect(analysis.valid).toBe(true);
+    expect(analysis.groups.length).toBe(3);
+    expect(circuit).not.toBeNull();
+    const c = circuit!;
+
+    let state = createInitialSimState(c);
+    state = runFor(c, state, 0.25);
+    state = setManualButton(state, 'pb-start', true);
+    state = runFor(c, state, 0.25);
+    state = setManualButton(state, 'pb-start', false);
+
+    let reachedA1 = false;
+    let reachedB1AfterA1 = false;
+    let reachedB0AfterB1 = false;
+    let reachedC1AfterB0 = false;
+    let reachedC0AfterC1 = false;
+    let reachedA0AfterC0 = false;
+    let hadConflict = false;
+
+    for (let i = 0; i < 220; i++) {
+      state = stepSimulation(c, state, 0.05);
+      if (state.conflicts.length > 0) hadConflict = true;
+      const a = state.compStates['cyl-A'].position;
+      const b = state.compStates['cyl-B'].position;
+      const cc = state.compStates['cyl-C'].position;
+      if (!reachedA1 && a > 0.92) reachedA1 = true;
+      if (reachedA1 && !reachedB1AfterA1 && b > 0.92) reachedB1AfterA1 = true;
+      if (reachedB1AfterA1 && !reachedB0AfterB1 && b < 0.08) reachedB0AfterB1 = true;
+      if (reachedB0AfterB1 && !reachedC1AfterB0 && cc > 0.92) reachedC1AfterB0 = true;
+      if (reachedC1AfterB0 && !reachedC0AfterC1 && cc < 0.08) reachedC0AfterC1 = true;
+      if (reachedC0AfterC1 && !reachedA0AfterC0 && a < 0.08) reachedA0AfterC0 = true;
+    }
+
+    expect(hadConflict).toBe(false);
+    expect(reachedA1).toBe(true);
+    expect(reachedB1AfterA1).toBe(true);
+    expect(reachedB0AfterB1).toBe(true);
+    expect(reachedC1AfterB0).toBe(true);
+    expect(reachedC0AfterC1).toBe(true);
+    expect(reachedA0AfterC0).toBe(true);
+  });
+
+  it('respects Fault Injection (stuck valve)', () => {
+    const stuckCircuit = {
+      id: 'test-fault-stuck',
+      name: 'Stuck Valve Fault',
+      description: 'Fault injection test',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 6 } },
+        {
+          id: 'v1',
+          type: 'valve-32' as const,
+          label: 'S1',
+          x: 100,
+          y: 0,
+          fault: 'stuck' as const,
+          config: { actuation32: 'pushbutton' as const },
+        },
+        {
+          id: 'cyl',
+          type: 'cylinder-da' as const,
+          label: 'Cyl',
+          x: 200,
+          y: 0,
+          config: { cylinderKind: 'single-acting' as const, strokeLabel: 'A' },
+        },
+      ],
+      connections: [
+        { id: 'c1', fromComp: 'src', fromPort: '1', toComp: 'v1', toPort: '1' },
+        { id: 'c2', fromComp: 'v1', fromPort: '2', toComp: 'cyl', toPort: 'A' },
+      ],
+    };
+    let state = createInitialSimState(stuckCircuit);
+    state = setManualButton(state, 'v1', true);
+    state = runFor(stuckCircuit, state, 1.0);
+    expect(state.compStates['cyl'].position).toBeLessThan(0.05);
+  });
+
+  it('executes GRAFCET (IEC 60848) steps, transitions (including dwell t>0.3), and solenoid actions', () => {
+    const gfCircuit = {
+      id: 'test-grafcet',
+      name: 'GRAFCET Test',
+      description: 'S0 -> T1(a0) -> S1(Y1) -> T2(a1) -> S2(t>0.3) -> T3 -> S0',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 6 } },
+        {
+          id: 'v52',
+          type: 'valve-52' as const,
+          label: '5/2',
+          x: 100,
+          y: 0,
+          config: {
+            valveBody: '5/2' as const,
+            leftActuation: { manual: 'none' as const, mechanical: 'none' as const, pneumaticElectric: 'solenoid' as const, springReturn: false, solenoidLabel: 'Y1' },
+            rightActuation: { manual: 'none' as const, mechanical: 'none' as const, pneumaticElectric: 'none' as const, springReturn: true },
+          },
+        },
+        { id: 'cyl', type: 'cylinder-da' as const, label: 'Cyl A', x: 200, y: 0, config: { strokeLabel: 'A', limitStart: 'a0', limitEnd: 'a1' } },
+        { id: 's0', type: 'grafcet-step' as const, label: 'S0', x: 320, y: 0, config: { initialStep: true } },
+        { id: 't1', type: 'grafcet-transition' as const, label: 'T1', x: 320, y: 60, config: { condition: 'a0' } },
+        { id: 's1', type: 'grafcet-step' as const, label: 'S1', x: 320, y: 120, config: { initialStep: false } },
+        { id: 'act1', type: 'grafcet-action' as const, label: 'Y1', x: 420, y: 120, config: { actionTag: 'Y1' } },
+        { id: 't2', type: 'grafcet-transition' as const, label: 'T2', x: 320, y: 180, config: { condition: 'a1 & t>0.3' } },
+        { id: 's2', type: 'grafcet-step' as const, label: 'S2', x: 320, y: 240, config: { initialStep: false } },
+      ],
+      connections: [
+        { id: 'p1', fromComp: 'src', fromPort: '1', toComp: 'v52', toPort: '1' },
+        { id: 'p2', fromComp: 'v52', fromPort: '4', toComp: 'cyl', toPort: 'A' },
+        { id: 'p3', fromComp: 'v52', fromPort: '2', toComp: 'cyl', toPort: 'B' },
+        { id: 'g1', fromComp: 's0', fromPort: 'out', toComp: 't1', toPort: 'in' },
+        { id: 'g2', fromComp: 't1', fromPort: 'out', toComp: 's1', toPort: 'in' },
+        { id: 'g3', fromComp: 's1', fromPort: 'act', toComp: 'act1', toPort: 'in' },
+        { id: 'g4', fromComp: 's1', fromPort: 'out', toComp: 't2', toPort: 'in' },
+        { id: 'g5', fromComp: 't2', fromPort: 'out', toComp: 's2', toPort: 'in' },
+      ],
+    };
+
+    let state = createInitialSimState(gfCircuit);
+    expect(state.compStates['s0'].energized).toBe(true);
+    // Run 1.6s: S0 -> S1 (extends cylinder A via Y1) -> waits a1 & t>0.3 -> S2 (releases Y1)
+    state = runFor(gfCircuit, state, 1.8);
+    expect(state.compStates['s2'].energized).toBe(true);
+    expect(state.compStates['s1'].energized).toBe(false);
+  });
+
+  it('triggers Pressure-to-Electric Switch (P/E) and reads 24V on Voltmeter & mA on Ammeter', () => {
+    const peCircuit = {
+      id: 'test-pe-meters',
+      name: 'P/E Switch & Meters',
+      description: 'Hybrid pneumatic-electric switch + meters',
+      components: [
+        { id: 'src', type: 'air-source' as const, label: 'Air', x: 0, y: 0, config: { supplyBar: 6 } },
+        { id: 'pe', type: 'elec-pressure-switch' as const, label: 'B1', x: 100, y: 0, config: { thresholdBar: 4.0, contactType: 'NO' as const } },
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 200, y: 0, config: {} },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 200, y: 200, config: {} },
+        { id: 'amp', type: 'elec-ammeter' as const, label: 'A', x: 200, y: 80, config: {} },
+        { id: 'lamp', type: 'elec-lamp' as const, label: 'H1', x: 200, y: 140, config: { lampColor: 'green' as const } },
+        { id: 'volt', type: 'elec-voltmeter' as const, label: 'V', x: 280, y: 140, config: {} },
+      ],
+      connections: [
+        { id: 'c1', fromComp: 'src', fromPort: '1', toComp: 'pe', toPort: '1' },
+        { id: 'e1', fromComp: 'p24', fromPort: 'out', toComp: 'pe', toPort: 'top' },
+        { id: 'e2', fromComp: 'pe', fromPort: 'bot', toComp: 'amp', toPort: 'in' },
+        { id: 'e3', fromComp: 'amp', fromPort: 'out', toComp: 'lamp', toPort: 'X1' },
+        { id: 'e4', fromComp: 'lamp', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+        { id: 'e5', fromComp: 'amp', fromPort: 'out', toComp: 'volt', toPort: 'pos' },
+        { id: 'e6', fromComp: 'volt', fromPort: 'neg', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+    let state = createInitialSimState(peCircuit);
+    state = runFor(peCircuit, state, 0.25);
+    expect(state.compStates['pe'].energized).toBe(true);
+    expect(state.compStates['lamp'].energized).toBe(true);
+    expect(state.compStates['volt'].voltage).toBe(24);
+    expect(state.compStates['amp'].currentMa).toBeGreaterThan(0);
   });
 });

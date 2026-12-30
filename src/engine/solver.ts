@@ -1,4 +1,10 @@
-import { getComponentPorts, isElectricComponent, portKey } from './components';
+import {
+  getComponentPorts,
+  isElectricComponent,
+  isElectricPort,
+  isGrafcetComponent,
+  portKey,
+} from './components';
 import type {
   Circuit,
   CircuitComponent,
@@ -10,6 +16,109 @@ import { isDirectionalValve, resolveValveConfig } from './valveConfig';
 
 const PILOT_THRESHOLD_BAR = 2.0;
 const MAX_HISTORY_SAMPLES = 260;
+
+/**
+ * Evaluate a GRAFCET transition condition such as "a1", "Start & a0", "!b0 | K1", or "t>1.5".
+ */
+export function evalGrafcetCondition(
+  expr: string | undefined,
+  vars: Record<string, boolean>,
+  stepDwellSec: number
+): boolean {
+  const raw = (expr ?? '').trim();
+  if (!raw || raw === '1' || raw.toLowerCase() === 'true') return true;
+  if (raw === '0' || raw.toLowerCase() === 'false') return false;
+
+  // Tokenize: (, ), !, &, |, time comparisons (t>1.5, t>=2), identifiers
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch === '(' || ch === ')' || ch === '!' || ch === '~') {
+      tokens.push(ch === '~' ? '!' : ch);
+      i++;
+      continue;
+    }
+    if (ch === '&' || ch === '*') {
+      if (raw[i + 1] === '&') i++;
+      tokens.push('&');
+      i++;
+      continue;
+    }
+    if (ch === '|' || ch === '+') {
+      if (raw[i + 1] === '|') i++;
+      tokens.push('|');
+      i++;
+      continue;
+    }
+    // Check time expression like t>1.5 or t>=2s
+    const rest = raw.slice(i);
+    const tMatch = rest.match(/^t\s*(>=|>)\s*(\d+(?:\.\d+)?)\s*s?/i);
+    if (tMatch) {
+      tokens.push(`__TIME__${tMatch[1]}__${tMatch[2]}`);
+      i += tMatch[0].length;
+      continue;
+    }
+    const idMatch = rest.match(/^[A-Za-z0-9_]+/);
+    if (idMatch) {
+      const w = idMatch[0];
+      if (w.toUpperCase() === 'AND') tokens.push('&');
+      else if (w.toUpperCase() === 'OR') tokens.push('|');
+      else if (w.toUpperCase() === 'NOT') tokens.push('!');
+      else tokens.push(w);
+      i += w.length;
+      continue;
+    }
+    i++;
+  }
+
+  let pos = 0;
+  const parseOr = (): boolean => {
+    let left = parseAnd();
+    while (tokens[pos] === '|') {
+      pos++;
+      const right = parseAnd();
+      left = left || right;
+    }
+    return left;
+  };
+  const parseAnd = (): boolean => {
+    let left = parseUnary();
+    while (tokens[pos] === '&') {
+      pos++;
+      const right = parseUnary();
+      left = left && right;
+    }
+    return left;
+  };
+  const parseUnary = (): boolean => {
+    if (tokens[pos] === '!') {
+      pos++;
+      return !parseUnary();
+    }
+    if (tokens[pos] === '(') {
+      pos++;
+      const val = parseOr();
+      if (tokens[pos] === ')') pos++;
+      return val;
+    }
+    const tok = tokens[pos++];
+    if (!tok) return false;
+    if (tok.startsWith('__TIME__')) {
+      const parts = tok.split('__');
+      const op = parts[2];
+      const thr = Number(parts[3]);
+      return op === '>=' ? stepDwellSec >= thr : stepDwellSec > thr;
+    }
+    return Boolean(vars[tok]);
+  };
+
+  return parseOr();
+}
 
 export function resolveCylinderLimits(
   comp: Pick<CircuitComponent, 'config'>
@@ -33,8 +142,8 @@ export function createInitialSimState(circuit: Circuit): SimState {
 
   for (const comp of circuit.components) {
     const ports = getComponentPorts(comp);
-    if (!isElectricComponent(comp.type)) {
-      for (const port of ports) {
+    for (const port of ports) {
+      if (port.kind !== 'electric') {
         portPressures[portKey(comp.id, port.id)] =
           comp.type === 'air-source' ? (comp.config.supplyBar ?? 6) : 0;
       }
@@ -61,13 +170,16 @@ export function createInitialSimState(circuit: Circuit): SimState {
       timerElapsed: 0,
       counterValue: 0,
       prevCountInput: false,
-      energized: false,
+      energized:
+        comp.type === 'grafcet-step' ? Boolean(comp.config.initialStep) : false,
       coilPowered: false,
       logicOut: false,
       flowLpm: 0,
       motorAngle: 0,
       motorRpm: 0,
       tankPressure: 0,
+      voltage: 0,
+      currentMa: 0,
     };
   }
 
@@ -167,8 +279,8 @@ export function stepSimulation(
           motorRpm: 0,
           tankPressure: 0,
         };
-    if (!isElectricComponent(comp.type)) {
-      for (const port of getComponentPorts(comp)) {
+    for (const port of getComponentPorts(comp)) {
+      if (port.kind !== 'electric') {
         const k = portKey(comp.id, port.id);
         if (pressures[k] === undefined) {
           pressures[k] = comp.type === 'air-source' ? (comp.config.supplyBar ?? 6) : 0;
@@ -255,11 +367,18 @@ export function stepSimulation(
           eAdj.get(b)!.push(a);
         };
 
-        // Electric & digital wires
+        // Electric & digital wires (exclude GRAFCET links and pneumatic pipes)
         for (const conn of circuit.connections) {
           const cf = compById.get(conn.fromComp);
           const ct = compById.get(conn.toComp);
-          if (cf && ct && isElectricComponent(cf.type) && isElectricComponent(ct.type)) {
+          if (
+            cf &&
+            ct &&
+            !isGrafcetComponent(cf.type) &&
+            !isGrafcetComponent(ct.type) &&
+            isElectricPort(cf, conn.fromPort) &&
+            isElectricPort(ct, conn.toPort)
+          ) {
             addEEdge(
               portKey(conn.fromComp, conn.fromPort),
               portKey(conn.toComp, conn.toPort)
@@ -305,6 +424,22 @@ export function stepSimulation(
             if (st.energized) {
               addEEdge(portKey(comp.id, 'BN'), portKey(comp.id, 'BK'));
             }
+          } else if (comp.type === 'elec-pressure-switch') {
+            const p1 = pressures[portKey(comp.id, '1')] ?? 0;
+            const thr = Math.max(0.5, comp.config.thresholdBar ?? 4.0);
+            const triggered = st.coilPowered
+              ? p1 >= Math.max(0.2, thr - 0.2)
+              : p1 >= thr;
+            st.coilPowered = triggered;
+            const isNC = comp.config.contactType === 'NC';
+            const closed = isNC ? !triggered : triggered;
+            st.energized = closed;
+            if (closed) {
+              addEEdge(portKey(comp.id, 'top'), portKey(comp.id, 'bot'));
+            }
+          } else if (comp.type === 'elec-ammeter') {
+            // Series low-impedance link
+            addEEdge(portKey(comp.id, 'in'), portKey(comp.id, 'out'));
           }
         }
 
@@ -316,12 +451,14 @@ export function stepSimulation(
         const isLastPass = pass === TOTAL_PASSES - 1;
 
         for (const comp of circuit.components) {
+          const openCoil = comp.fault === 'open-coil';
           if (comp.type === 'elec-relay' || comp.type === 'elec-solenoid') {
             const kA1 = portKey(comp.id, 'A1');
             const kA2 = portKey(comp.id, 'A2');
             const energized =
-              (reach24.has(kA1) && reach0.has(kA2)) ||
-              (reach24.has(kA2) && reach0.has(kA1));
+              !openCoil &&
+              ((reach24.has(kA1) && reach0.has(kA2)) ||
+                (reach24.has(kA2) && reach0.has(kA1)));
             compStates[comp.id].energized = energized;
             compStates[comp.id].coilPowered = energized;
             const tag = comp.config.coilTag?.trim() ?? '';
@@ -332,7 +469,7 @@ export function stepSimulation(
           } else if (comp.type === 'elec-proximity') {
             const kBN = portKey(comp.id, 'BN');
             const kBU = portKey(comp.id, 'BU');
-            const powered = reach24.has(kBN) && reach0.has(kBU);
+            const powered = !openCoil && reach24.has(kBN) && reach0.has(kBU);
             const tag = comp.config.linkTag?.trim() ?? '';
             const sensed = Boolean(tag && (activeLimits[tag] || activeRelays[tag]));
             compStates[comp.id].coilPowered = powered;
@@ -342,8 +479,9 @@ export function stepSimulation(
             const kA1 = portKey(comp.id, 'A1');
             const kA2 = portKey(comp.id, 'A2');
             const powered =
-              (reach24.has(kA1) && reach0.has(kA2)) ||
-              (reach24.has(kA2) && reach0.has(kA1));
+              !openCoil &&
+              ((reach24.has(kA1) && reach0.has(kA2)) ||
+                (reach24.has(kA2) && reach0.has(kA1)));
             st.coilPowered = powered;
             const mode = comp.config.timerMode ?? 'TON';
             const delay = Math.max(0.1, comp.config.delaySeconds ?? 2.0);
@@ -413,10 +551,49 @@ export function stepSimulation(
             const kX1 = portKey(comp.id, 'X1');
             const kX2 = portKey(comp.id, 'X2');
             const lit =
-              (reach24.has(kX1) && reach0.has(kX2)) ||
-              (reach24.has(kX2) && reach0.has(kX1));
+              !openCoil &&
+              ((reach24.has(kX1) && reach0.has(kX2)) ||
+                (reach24.has(kX2) && reach0.has(kX1)));
             compStates[comp.id].energized = lit;
             compStates[comp.id].coilPowered = lit;
+          } else if (comp.type === 'elec-voltmeter') {
+            const kPos = portKey(comp.id, 'pos');
+            const kNeg = portKey(comp.id, 'neg');
+            const fwd = reach24.has(kPos) && reach0.has(kNeg);
+            const rev = reach24.has(kNeg) && reach0.has(kPos);
+            const v = fwd ? 24.0 : rev ? -24.0 : 0.0;
+            compStates[comp.id].voltage = v;
+            compStates[comp.id].energized = Math.abs(v) > 0.5;
+          } else if (comp.type === 'elec-ammeter') {
+            const kIn = portKey(comp.id, 'in');
+            const branch = runBfs(eAdj, [kIn]);
+            let totalMa = 0;
+            for (const other of circuit.components) {
+              const ost = compStates[other.id];
+              if (!ost?.energized) continue;
+              if (
+                other.type === 'elec-relay' ||
+                other.type === 'elec-solenoid' ||
+                other.type === 'elec-timer' ||
+                other.type === 'elec-counter'
+              ) {
+                if (
+                  branch.has(portKey(other.id, 'A1')) ||
+                  branch.has(portKey(other.id, 'A2'))
+                ) {
+                  totalMa += 120;
+                }
+              } else if (other.type === 'elec-lamp' || other.type === 'elec-buzzer') {
+                if (
+                  branch.has(portKey(other.id, 'X1')) ||
+                  branch.has(portKey(other.id, 'X2'))
+                ) {
+                  totalMa += 40;
+                }
+              }
+            }
+            compStates[comp.id].currentMa = totalMa;
+            compStates[comp.id].energized = totalMa > 0;
           } else if (comp.type === 'logic-gate') {
             const gate = comp.config.gateKind ?? 'AND';
             const in1 = reach24.has(portKey(comp.id, 'I1'));
@@ -456,6 +633,114 @@ export function stepSimulation(
       energizedPorts = {};
     }
 
+    // 1c. Solve GRAFCET (IEC 60848) Steps, Transitions & Actions
+    const hasGrafcet = circuit.components.some((c) => isGrafcetComponent(c.type));
+    if (hasGrafcet) {
+      // Advance dwell timers on active steps
+      for (const comp of circuit.components) {
+        if (comp.type === 'grafcet-step') {
+          const st = compStates[comp.id];
+          if (st.energized) {
+            st.timerElapsed = (st.timerElapsed ?? 0) + subDt;
+          } else {
+            st.timerElapsed = 0;
+          }
+        }
+      }
+
+      // Build boolean variable lookup for transition conditions
+      const gfVars: Record<string, boolean> = {
+        ...activeLimits,
+        ...activeRelays,
+        ...activeSolenoids,
+      };
+      for (const comp of circuit.components) {
+        const st = compStates[comp.id];
+        if (comp.type === 'elec-switch' || comp.type === 'elec-estop') {
+          const isPressed = Boolean(st.manualPressed);
+          if (comp.label.trim()) gfVars[comp.label.trim()] = isPressed;
+        } else if (comp.type === 'grafcet-step' && comp.label.trim()) {
+          gfVars[comp.label.trim()] = Boolean(st.energized);
+        }
+      }
+
+      // Evaluate transitions (find connected upstream/downstream steps)
+      const toDeactivate = new Set<string>();
+      const toActivate = new Set<string>();
+      for (const tr of circuit.components) {
+        if (tr.type !== 'grafcet-transition') continue;
+        const upstreamIds: string[] = [];
+        const downstreamIds: string[] = [];
+        for (const cn of circuit.connections) {
+          if (cn.toComp === tr.id && cn.toPort === 'in') {
+            const up = compById.get(cn.fromComp);
+            if (up?.type === 'grafcet-step') upstreamIds.push(up.id);
+          } else if (cn.fromComp === tr.id && cn.fromPort === 'in') {
+            const up = compById.get(cn.toComp);
+            if (up?.type === 'grafcet-step') upstreamIds.push(up.id);
+          }
+          if (cn.fromComp === tr.id && cn.fromPort === 'out') {
+            const dn = compById.get(cn.toComp);
+            if (dn?.type === 'grafcet-step') downstreamIds.push(dn.id);
+          } else if (cn.toComp === tr.id && cn.toPort === 'out') {
+            const dn = compById.get(cn.fromComp);
+            if (dn?.type === 'grafcet-step') downstreamIds.push(dn.id);
+          }
+        }
+        if (upstreamIds.length === 0 || downstreamIds.length === 0) {
+          compStates[tr.id].energized = false;
+          continue;
+        }
+        const allUpActive = upstreamIds.every((id) => compStates[id]?.energized);
+        const minDwell = Math.min(
+          ...upstreamIds.map((id) => compStates[id]?.timerElapsed ?? 0)
+        );
+        const condOk = evalGrafcetCondition(tr.config.condition, gfVars, minDwell);
+        compStates[tr.id].energized = allUpActive && condOk;
+        if (allUpActive && condOk) {
+          upstreamIds.forEach((id) => toDeactivate.add(id));
+          downstreamIds.forEach((id) => toActivate.add(id));
+        }
+      }
+
+      for (const id of toDeactivate) {
+        if (!toActivate.has(id)) {
+          compStates[id].energized = false;
+          compStates[id].timerElapsed = 0;
+        }
+      }
+      for (const id of toActivate) {
+        compStates[id].energized = true;
+        compStates[id].timerElapsed = 0;
+      }
+
+      // Evaluate GRAFCET Actions -> drive activeSolenoids & activeRelays
+      for (const act of circuit.components) {
+        if (act.type !== 'grafcet-action') continue;
+        let active = false;
+        for (const cn of circuit.connections) {
+          const otherId =
+            cn.fromComp === act.id
+              ? cn.toComp
+              : cn.toComp === act.id
+                ? cn.fromComp
+                : null;
+          if (!otherId) continue;
+          const other = compById.get(otherId);
+          if (other?.type === 'grafcet-step' && compStates[other.id]?.energized) {
+            active = true;
+            break;
+          }
+        }
+        compStates[act.id].energized = active;
+        const tag = (act.config.actionTag || act.label || '').trim();
+        if (active && tag) {
+          activeSolenoids[tag] = true;
+          activeRelays[tag] = true;
+        }
+      }
+    }
+
     // 2. Update valve & time-delay positions & detect signal conflicts
     conflicts = [];
     for (const comp of circuit.components) {
@@ -493,6 +778,10 @@ export function stepSimulation(
       }
 
       if (!isDirectionalValve(comp.type)) continue;
+      if (comp.fault === 'stuck') {
+        st.signalConflict = false;
+        continue;
+      }
       const rv = resolveValveConfig(comp);
 
       const leftTarget = rv.left.rollerTarget?.trim();
@@ -576,32 +865,54 @@ export function stepSimulation(
       adj.get(b)!.push({ to: a, g });
     };
 
-    // Pneumatic pipes only (skip electric wires)
+    // Pneumatic pipes only (skip electric wires; allows hybrid components like elec-pressure-switch)
+    const ATM_NODE = '__atm__';
+    fixedNodes.set(ATM_NODE, 0);
     for (const conn of circuit.connections) {
       const cf = compById.get(conn.fromComp);
       const ct = compById.get(conn.toComp);
-      if (cf && ct && (isElectricComponent(cf.type) || isElectricComponent(ct.type))) {
+      if (
+        cf &&
+        ct &&
+        (isElectricPort(cf, conn.fromPort) || isElectricPort(ct, conn.toPort))
+      ) {
         continue;
       }
       const a = portKey(conn.fromComp, conn.fromPort);
       const b = portKey(conn.toComp, conn.toPort);
       addEdge(a, b, 80);
+      if (conn.faultLeak) {
+        addEdge(a, ATM_NODE, 16);
+        addEdge(b, ATM_NODE, 16);
+      }
     }
 
     // Component internal paths
     for (const comp of circuit.components) {
       const st = compStates[comp.id];
+      if (comp.fault === 'leak' && !isElectricComponent(comp.type)) {
+        for (const p of getComponentPorts(comp)) {
+          addEdge(portKey(comp.id, p.id), ATM_NODE, 14);
+        }
+      }
       if (comp.type === 'air-source') {
         fixedNodes.set(portKey(comp.id, '1'), comp.config.supplyBar ?? 6);
       } else if (isDirectionalValve(comp.type)) {
         const rv = resolveValveConfig(comp);
+        const blockedExhaust = comp.fault === 'blocked-exhaust';
         // Apply configurable port terminators (exhaust/silencer vent to 0 bar; plugged does not vent)
-        for (const [pid, term] of Object.entries(rv.portTerminators)) {
-          if (term === 'exhaust' || term === 'silencer') {
-            fixedNodes.set(portKey(comp.id, pid), 0);
+        if (!blockedExhaust) {
+          for (const [pid, term] of Object.entries(rv.portTerminators)) {
+            if (term === 'exhaust' || term === 'silencer') {
+              fixedNodes.set(portKey(comp.id, pid), 0);
+            }
           }
         }
-        const isPlugged = (pid: string) => rv.portTerminators[pid] === 'plugged';
+        const isPlugged = (pid: string) =>
+          rv.portTerminators[pid] === 'plugged' ||
+          (blockedExhaust &&
+            (rv.portTerminators[pid] === 'exhaust' ||
+              rv.portTerminators[pid] === 'silencer'));
 
         if (rv.body === '2/2') {
           const k1 = portKey(comp.id, '1');
@@ -946,18 +1257,32 @@ export function stepSimulation(
 
   const nextTime = prevState.time + dt;
 
-  // Record history every ~0.04s for Displacement-Step diagram
+  // Record history every ~0.04s for Multi-Channel State / Displacement-Step diagram
   const history = [...prevState.history];
   const lastSample = history[history.length - 1];
   if (!lastSample || nextTime - lastSample.t >= 0.04) {
     const positions: Record<string, number> = {};
+    const samplePressures: Record<string, number> = {};
     for (const comp of circuit.components) {
       if (comp.type === 'cylinder-da') {
-        positions[comp.config.strokeLabel || comp.label] =
-          compStates[comp.id].position;
+        const lbl = comp.config.strokeLabel || comp.label;
+        const st = compStates[comp.id];
+        positions[lbl] = st.position;
+        samplePressures[`${lbl}:P_A`] = st.chamberA;
+        samplePressures[`${lbl}:P_B`] = st.chamberB;
       }
     }
-    history.push({ t: nextTime, positions });
+    const signals: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(activeSolenoids)) {
+      if (k) signals[k] = v;
+    }
+    for (const [k, v] of Object.entries(activeRelays)) {
+      if (k) signals[k] = v;
+    }
+    for (const [k, v] of Object.entries(activeLimits)) {
+      if (k) signals[k] = v;
+    }
+    history.push({ t: nextTime, positions, pressures: samplePressures, signals });
     if (history.length > MAX_HISTORY_SAMPLES) {
       history.shift();
     }

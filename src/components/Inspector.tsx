@@ -6,6 +6,7 @@ import type {
   ComponentConfig,
   ComponentRuntimeState,
   ContactType,
+  FaultKind,
   LampColor,
   LogicGateKind,
   RotationDeg,
@@ -22,15 +23,26 @@ import {
 
 interface InspectorProps {
   selected: CircuitComponent | null;
+  selectedCount: number;
   runtime?: ComponentRuntimeState;
   portPressures: Record<string, number>;
   running: boolean;
   onUpdate: (
     id: string,
-    patch: { label?: string; rotation?: RotationDeg; config?: Partial<ComponentConfig> }
+    patch: {
+      label?: string;
+      rotation?: RotationDeg;
+      flipX?: boolean;
+      flipY?: boolean;
+      fault?: FaultKind;
+      config?: Partial<ComponentConfig>;
+    }
   ) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
+  onDeleteSelected: () => void;
+  onCopySelected: () => void;
+  onAlignSelected: (axis: 'x' | 'y') => void;
   onToggleManual: (comp: CircuitComponent, side: 'left' | 'right') => void;
   onResetCounter: (id: string) => void;
   onOpenConfigurator: (compId: string) => void;
@@ -55,16 +67,70 @@ function summarizeSide(side: ValveSideConfig): string {
 
 export const Inspector: React.FC<InspectorProps> = ({
   selected,
+  selectedCount,
   runtime,
   portPressures,
   running,
   onUpdate,
   onDuplicate,
   onDelete,
+  onDeleteSelected,
+  onCopySelected,
+  onAlignSelected,
   onToggleManual,
   onResetCounter,
   onOpenConfigurator,
 }) => {
+  if (selectedCount > 1) {
+    return (
+      <aside className="inspector">
+        <div className="panel-title">{selectedCount} Selected</div>
+        {running && (
+          <div className="running-lock-banner">Running — Pause to edit</div>
+        )}
+        <div className="telemetry-box">
+          Drag any selected component to move the group together.
+        </div>
+        <div className="field-row">
+          <button
+            type="button"
+            className="btn"
+            disabled={running}
+            onClick={() => onAlignSelected('x')}
+          >
+            Align X
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={running}
+            onClick={() => onAlignSelected('y')}
+          >
+            Align Y
+          </button>
+        </div>
+        <div className="field-row">
+          <button
+            type="button"
+            className="btn"
+            disabled={running}
+            onClick={onCopySelected}
+          >
+            Copy (Ctrl+C)
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={running}
+            onClick={onDeleteSelected}
+          >
+            Delete All
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
   if (!selected) {
     return (
       <aside className="inspector inspector-empty">
@@ -74,17 +140,18 @@ export const Inspector: React.FC<InspectorProps> = ({
         )}
         <div className="telemetry-box">
           <div className="inspector-hint">
-            Select a component to view live telemetry or edit properties.
+            Select a component to inspect or edit. Hold <code>Shift</code> + drag for box select.
           </div>
           <div className="inspector-hint">
-            Pause &amp; double-click valves or cylinders to configure.
+            Click a pipe/wire while wiring to insert a T-Junction automatically.
           </div>
         </div>
         <div className="telemetry-box">
           <div><strong>Shortcuts (Paused)</strong></div>
-          <div><code>R</code> — Rotate 90°</div>
+          <div><code>R</code> / <code>H</code> / <code>V</code> — Rotate / Flip</div>
+          <div><code>Ctrl+C/V</code> — Copy / Paste</div>
           <div><code>Ctrl+D</code> — Duplicate</div>
-          <div><code>Del</code> — Delete</div>
+          <div><code>.</code> — Single-Step</div>
           <div><code>F</code> — Fit to view</div>
           <div><code>Ctrl+Z/Y</code> — Undo / Redo</div>
         </div>
@@ -122,8 +189,28 @@ export const Inspector: React.FC<InspectorProps> = ({
             onUpdate(selected.id, { rotation: nextRot });
           }}
         >
-          Rotate ({selected.rotation ?? 0}°)
+          Rot {selected.rotation ?? 0}°
         </button>
+        <button
+          type="button"
+          className={`btn ${selected.flipX ? 'btn-active' : ''}`}
+          disabled={running}
+          title="Flip Horizontal (Shortcut: H)"
+          onClick={() => onUpdate(selected.id, { flipX: !selected.flipX })}
+        >
+          Flip H
+        </button>
+        <button
+          type="button"
+          className={`btn ${selected.flipY ? 'btn-active' : ''}`}
+          disabled={running}
+          title="Flip Vertical (Shortcut: V)"
+          onClick={() => onUpdate(selected.id, { flipY: !selected.flipY })}
+        >
+          Flip V
+        </button>
+      </div>
+      <div className="field-row">
         <button
           type="button"
           className="btn"
@@ -881,6 +968,132 @@ export const Inspector: React.FC<InspectorProps> = ({
             <div>Clock Q: <strong>{runtime?.logicOut ? 'HIGH (1 / 24V)' : 'LOW (0)'}</strong></div>
           </div>
         </>
+      )}
+
+      {selected.type === 'elec-pressure-switch' && (
+        <>
+          <label className="field">
+            <span>Threshold: {(selected.config.thresholdBar ?? 4).toFixed(1)} bar</span>
+            <input
+              type="range"
+              disabled={running}
+              min={1}
+              max={9}
+              step={0.5}
+              value={selected.config.thresholdBar ?? 4}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { thresholdBar: Number(e.target.value) } })
+              }
+            />
+          </label>
+          <label className="field">
+            <span>Contact Type</span>
+            <select
+              disabled={running}
+              value={selected.config.contactType ?? 'NO'}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { contactType: e.target.value as ContactType } })
+              }
+            >
+              <option value="NO">Normally Open (NO)</option>
+              <option value="NC">Normally Closed (NC)</option>
+            </select>
+          </label>
+          <div className="telemetry-box">
+            <div>Port 1: <strong>{(portPressures[portKey(selected.id, '1')] ?? 0).toFixed(2)} bar</strong></div>
+            <div>Contact: <strong>{runtime?.energized ? 'CLOSED' : 'OPEN'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'elec-voltmeter' && (
+        <div className="telemetry-box">
+          <div>Reading: <strong>{(runtime?.voltage ?? 0).toFixed(1)} V DC</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'elec-ammeter' && (
+        <div className="telemetry-box">
+          <div>Current: <strong>{runtime?.currentMa ?? 0} mA</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'grafcet-step' && (
+        <>
+          <label className="field checkbox-field">
+            <input
+              type="checkbox"
+              disabled={running}
+              checked={Boolean(selected.config.initialStep)}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { initialStep: e.target.checked } })
+              }
+            />
+            <span>Initial Step (Active at Reset)</span>
+          </label>
+          <div className="telemetry-box">
+            <div>State: <strong>{runtime?.energized ? 'ACTIVE ●' : 'Inactive'}</strong></div>
+            <div>Dwell Time: <strong>{(runtime?.timerElapsed ?? 0).toFixed(2)} s</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'grafcet-transition' && (
+        <>
+          <label className="field">
+            <span>Condition (e.g. a1, Start &amp; a0, t&gt;1.5)</span>
+            <input
+              type="text"
+              disabled={running}
+              value={selected.config.condition ?? ''}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { condition: e.target.value } })
+              }
+              placeholder="a1"
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Status: <strong>{runtime?.energized ? 'FIRING' : 'Waiting'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type === 'grafcet-action' && (
+        <>
+          <label className="field">
+            <span>Action Tag (Solenoid / Relay e.g. Y1, K1)</span>
+            <input
+              type="text"
+              disabled={running}
+              value={selected.config.actionTag ?? ''}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { actionTag: e.target.value } })
+              }
+              placeholder="Y1"
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Output: <strong>{runtime?.energized ? 'ACTIVE' : 'OFF'}</strong></div>
+          </div>
+        </>
+      )}
+
+      {selected.type !== 'text-note' && (
+        <label className="field fault-field">
+          <span>Fault Injection (Live)</span>
+          <select
+            value={selected.fault ?? 'none'}
+            onChange={(e) =>
+              onUpdate(selected.id, { fault: e.target.value as FaultKind })
+            }
+          >
+            <option value="none">Normal (No Fault)</option>
+            <option value="leak">Pneumatic Air Leak</option>
+            <option value="stuck">Valve Spool Stuck</option>
+            <option value="blocked-exhaust">Exhaust Blocked / Silencer Clogged</option>
+            <option value="open-coil">Electrical Open Coil / Burnout</option>
+          </select>
+        </label>
       )}
 
       <button

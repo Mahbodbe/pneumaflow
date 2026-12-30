@@ -3,6 +3,7 @@ export type ComponentType =
   | 'air-frl'
   | 'pressure-regulator'
   | 'air-reservoir'
+  | 'pneumatic-tee'
   | 'valve-32'
   | 'valve-52'
   | 'flow-control'
@@ -20,6 +21,7 @@ export type ComponentType =
   | 'vacuum-gen'
   | 'elec-24v'
   | 'elec-0v'
+  | 'elec-junction'
   | 'elec-switch'
   | 'elec-estop'
   | 'elec-contact'
@@ -31,9 +33,15 @@ export type ComponentType =
   | 'elec-counter'
   | 'elec-lamp'
   | 'elec-buzzer'
+  | 'elec-pressure-switch'
+  | 'elec-voltmeter'
+  | 'elec-ammeter'
   | 'logic-gate'
   | 'logic-rs'
   | 'logic-clock'
+  | 'grafcet-step'
+  | 'grafcet-transition'
+  | 'grafcet-action'
   | 'text-note';
 
 export type ContactType = 'NO' | 'NC';
@@ -42,6 +50,7 @@ export type LampColor = 'green' | 'red' | 'amber' | 'blue';
 export type SensorKind = 'magnetic' | 'inductive' | 'capacitive' | 'optical';
 export type LogicGateKind = 'AND' | 'OR' | 'NOT' | 'NAND' | 'NOR' | 'XOR';
 export type RotationDeg = 0 | 90 | 180 | 270;
+export type FaultKind = 'none' | 'leak' | 'stuck' | 'blocked-exhaust' | 'open-coil';
 
 export type CylinderKind = 'double-acting' | 'single-acting' | 'single-acting-ret';
 
@@ -123,6 +132,10 @@ export interface ComponentConfig {
   // digital logic
   gateKind?: LogicGateKind;
   periodSeconds?: number; // clock generator period
+  // GRAFCET (IEC 60848)
+  initialStep?: boolean;
+  condition?: string; // e.g. 'a1', 'Start & a0', 't>1.5'
+  actionTag?: string; // e.g. 'Y1', 'K1'
   // canvas annotation
   noteText?: string;
   fontSize?: number;
@@ -135,6 +148,9 @@ export interface CircuitComponent {
   x: number;
   y: number;
   rotation?: RotationDeg;
+  flipX?: boolean;
+  flipY?: boolean;
+  fault?: FaultKind;
   config: ComponentConfig;
 }
 
@@ -145,6 +161,7 @@ export interface Connection {
   toComp: string;
   toPort: string;
   midOffset?: number;
+  faultLeak?: boolean;
 }
 
 export interface Circuit {
@@ -178,16 +195,20 @@ export interface ComponentRuntimeState {
   energized?: boolean;
   coilPowered?: boolean;
   logicOut?: boolean;
-  // Pneumatic auxiliary runtime telemetry
+  // Pneumatic & electrical auxiliary runtime telemetry
   flowLpm?: number;
   motorAngle?: number;
   motorRpm?: number;
   tankPressure?: number;
+  voltage?: number;
+  currentMa?: number;
 }
 
 export interface HistorySample {
   t: number;
   positions: Record<string, number>;
+  pressures?: Record<string, number>;
+  signals?: Record<string, boolean>;
 }
 
 export interface SimState {

@@ -54,6 +54,15 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ports: [{ id: '1', label: '1', dx: 0, dy: 24, kind: 'power' }],
     defaultConfig: { tankVolume: 1.5 },
   },
+  'pneumatic-tee': {
+    type: 'pneumatic-tee',
+    name: 'Pneumatic T-Junction',
+    shortName: 'Tee',
+    width: 24,
+    height: 24,
+    ports: [{ id: 'p', label: 'T', dx: 0, dy: 0, kind: 'power' }],
+    defaultConfig: {},
+  },
   'valve-32': {
     type: 'valve-32',
     name: '3/2-Way Valve',
@@ -284,6 +293,15 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ports: [{ id: 'in', label: '0V', dx: 0, dy: -18, kind: 'electric' }],
     defaultConfig: {},
   },
+  'elec-junction': {
+    type: 'elec-junction',
+    name: 'Electrical Junction Dot',
+    shortName: 'Dot',
+    width: 24,
+    height: 24,
+    ports: [{ id: 'p', label: 'J', dx: 0, dy: 0, kind: 'electric' }],
+    defaultConfig: {},
+  },
   'elec-switch': {
     type: 'elec-switch',
     name: 'Pushbutton (NO/NC)',
@@ -446,6 +464,46 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ],
     defaultConfig: {},
   },
+  'elec-pressure-switch': {
+    type: 'elec-pressure-switch',
+    name: 'Pressure Switch (P/E)',
+    shortName: 'B1',
+    width: 68,
+    height: 56,
+    ports: [
+      { id: '1', label: '1', dx: -30, dy: 0, kind: 'power' },
+      { id: 'top', label: '13', dx: 12, dy: -24, kind: 'electric' },
+      { id: 'bot', label: '14', dx: 12, dy: 24, kind: 'electric' },
+    ],
+    defaultConfig: {
+      thresholdBar: 4.0,
+      contactType: 'NO',
+    },
+  },
+  'elec-voltmeter': {
+    type: 'elec-voltmeter',
+    name: 'DC Voltmeter (0–24V)',
+    shortName: 'V',
+    width: 48,
+    height: 54,
+    ports: [
+      { id: 'pos', label: '+', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'neg', label: '−', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {},
+  },
+  'elec-ammeter': {
+    type: 'elec-ammeter',
+    name: 'DC Ammeter (mA)',
+    shortName: 'A',
+    width: 48,
+    height: 54,
+    ports: [
+      { id: 'in', label: '+', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'out', label: '−', dx: 0, dy: 22, kind: 'electric' },
+    ],
+    defaultConfig: {},
+  },
   'logic-gate': {
     type: 'logic-gate',
     name: 'Logic Gate (AND/OR/NOT)',
@@ -485,6 +543,46 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       periodSeconds: 2.0,
     },
   },
+  'grafcet-step': {
+    type: 'grafcet-step',
+    name: 'GRAFCET Step (IEC 60848)',
+    shortName: 'S0',
+    width: 48,
+    height: 48,
+    ports: [
+      { id: 'in', label: 'in', dx: 0, dy: -22, kind: 'electric' },
+      { id: 'out', label: 'out', dx: 0, dy: 22, kind: 'electric' },
+      { id: 'act', label: 'act', dx: 22, dy: 0, kind: 'electric' },
+    ],
+    defaultConfig: {
+      initialStep: false,
+    },
+  },
+  'grafcet-transition': {
+    type: 'grafcet-transition',
+    name: 'GRAFCET Transition',
+    shortName: 'T1',
+    width: 64,
+    height: 44,
+    ports: [
+      { id: 'in', label: 'in', dx: 0, dy: -20, kind: 'electric' },
+      { id: 'out', label: 'out', dx: 0, dy: 20, kind: 'electric' },
+    ],
+    defaultConfig: {
+      condition: 'a1',
+    },
+  },
+  'grafcet-action': {
+    type: 'grafcet-action',
+    name: 'GRAFCET Action',
+    shortName: 'Y1',
+    width: 82,
+    height: 36,
+    ports: [{ id: 'in', label: 'in', dx: -38, dy: 0, kind: 'electric' }],
+    defaultConfig: {
+      actionTag: 'Y1',
+    },
+  },
   'text-note': {
     type: 'text-note',
     name: 'Text Label / Note',
@@ -500,7 +598,23 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
 };
 
 export function isElectricComponent(type: ComponentType): boolean {
-  return type.startsWith('elec-') || type.startsWith('logic-');
+  return (
+    type.startsWith('elec-') ||
+    type.startsWith('logic-') ||
+    type.startsWith('grafcet-')
+  );
+}
+
+export function isGrafcetComponent(type: ComponentType): boolean {
+  return type.startsWith('grafcet-');
+}
+
+export function isElectricPort(
+  comp: Pick<CircuitComponent, 'type' | 'config'>,
+  portId: string
+): boolean {
+  const port = getComponentPorts(comp).find((p) => p.id === portId);
+  return port ? port.kind === 'electric' : isElectricComponent(comp.type);
 }
 
 export function portKey(compId: string, portId: string): string {
@@ -543,12 +657,14 @@ export function rotateLocalPoint(
 }
 
 export function getPortWorldPos(
-  comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y' | 'rotation'>,
+  comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y' | 'rotation' | 'flipX' | 'flipY'>,
   portId: string
 ): { x: number; y: number } | null {
   const ports = getComponentPorts(comp);
   const port = ports.find((p) => p.id === portId);
   if (!port) return null;
-  const rot = rotateLocalPoint(port.dx, port.dy, comp.rotation ?? 0);
+  const fx = comp.flipX ? -port.dx : port.dx;
+  const fy = comp.flipY ? -port.dy : port.dy;
+  const rot = rotateLocalPoint(fx, fy, comp.rotation ?? 0);
   return { x: comp.x + rot.dx, y: comp.y + rot.dy };
 }

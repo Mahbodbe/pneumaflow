@@ -5,6 +5,17 @@ import { isDirectionalValve, resolveValveConfig } from '../engine/valveConfig';
 import { CylinderSvg } from './CylinderSvg';
 import { DirectionalValveSvg } from './DirectionalValveSvg';
 
+export interface PortHoverInfo {
+  compId: string;
+  compLabel: string;
+  portId: string;
+  portLabel: string;
+  isElectric: boolean;
+  pressure: number;
+  energized: boolean;
+  flowLpm?: number;
+}
+
 interface IsoSymbolProps {
   comp: CircuitComponent;
   runtime?: ComponentRuntimeState;
@@ -13,9 +24,11 @@ interface IsoSymbolProps {
   selected: boolean;
   wiringFrom: { compId: string; portId: string } | null;
   running: boolean;
+  ladderMode?: boolean;
   onPointerDownBody: (e: React.PointerEvent, comp: CircuitComponent) => void;
   onDoubleClickBody: (e: React.MouseEvent, comp: CircuitComponent) => void;
   onPortClick: (e: React.MouseEvent, compId: string, portId: string) => void;
+  onPortHover?: (info: PortHoverInfo | null) => void;
   onButtonDown: (comp: CircuitComponent, side: 'left' | 'right') => void;
   onButtonUp: (comp: CircuitComponent, side: 'left' | 'right') => void;
 }
@@ -28,9 +41,11 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
   selected,
   wiringFrom,
   running,
+  ladderMode = false,
   onPointerDownBody,
   onDoubleClickBody,
   onPortClick,
+  onPortHover,
   onButtonDown,
   onButtonUp,
 }) => {
@@ -47,10 +62,13 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
   const ports = getComponentPorts(comp);
 
   const rotation = comp.rotation ?? 0;
+  const sx = comp.flipX ? -1 : 1;
+  const sy = comp.flipY ? -1 : 1;
+  const scalePart = sx !== 1 || sy !== 1 ? ` scale(${sx}, ${sy})` : '';
 
   return (
     <g
-      transform={`translate(${comp.x}, ${comp.y})${rotation ? ` rotate(${rotation})` : ''}`}
+      transform={`translate(${comp.x}, ${comp.y})${rotation ? ` rotate(${rotation})` : ''}${scalePart}`}
       className={`iso-comp ${selected ? 'is-selected' : ''} ${conflict ? 'is-conflict' : ''}`}
       onPointerDown={(e) => onPointerDownBody(e, comp)}
       onDoubleClick={(e) => onDoubleClickBody(e, comp)}
@@ -1000,6 +1018,183 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         );
       })()}
 
+      {/* PRESSURE-TO-ELECTRIC SWITCH (P/E) */}
+      {comp.type === 'elec-pressure-switch' && (() => {
+        const closed = Boolean(runtime?.energized);
+        const isNC = comp.config.contactType === 'NC';
+        const p1 = portPressures[portKey(comp.id, '1')] ?? 0;
+        const thr = comp.config.thresholdBar ?? 4.0;
+        return (
+          <g>
+            <line x1="-30" y1="0" x2="-18" y2="0" className="iso-stroke" />
+            <rect x="-18" y="-14" width="22" height="28" className="iso-box" />
+            <text x="-7" y="-2" textAnchor="middle" className="iso-port-num">P≥</text>
+            <text x="-7" y="9" textAnchor="middle" className="iso-port-num">
+              {thr.toFixed(1)}
+            </text>
+            {/* Dashed actuation link to contact */}
+            <line x1="4" y1="0" x2="10" y2="0" className="iso-stroke-thin" strokeDasharray="2 2" />
+            {/* Electrical contact on right */}
+            <line x1="12" y1="-24" x2="12" y2="-10" className="iso-stroke" />
+            <line x1="12" y1="10" x2="12" y2="24" className="iso-stroke" />
+            {isNC && <line x1="12" y1="-10" x2="18" y2="-10" className="iso-stroke-thin" />}
+            <line
+              x1="12"
+              y1="10"
+              x2={closed ? 14 : 21}
+              y2="-9"
+              className={closed ? 'elec-blade-closed' : 'iso-stroke'}
+            />
+            <text x="0" y="-28" textAnchor="middle" className="iso-tag">
+              {p1.toFixed(1)}b
+            </text>
+            <text x="0" y="37" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* DC VOLTMETER (0-24V) */}
+      {comp.type === 'elec-voltmeter' && (() => {
+        const v = runtime?.voltage ?? 0;
+        const active = Math.abs(v) > 0.5;
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-15" className="iso-stroke" />
+            <line x1="0" y1="15" x2="0" y2="22" className="iso-stroke" />
+            <circle cx="0" cy="0" r="15" className={`iso-box ${active ? 'elec-coil-on' : ''}`} />
+            <text x="0" y="-1" textAnchor="middle" className="iso-label">V</text>
+            <text x="0" y="10" textAnchor="middle" className="iso-port-num">
+              {v.toFixed(0)}V
+            </text>
+            <text x="20" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* DC AMMETER (mA) */}
+      {comp.type === 'elec-ammeter' && (() => {
+        const ma = runtime?.currentMa ?? 0;
+        const active = ma > 0;
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-15" className="iso-stroke" />
+            <line x1="0" y1="15" x2="0" y2="22" className="iso-stroke" />
+            <circle cx="0" cy="0" r="15" className={`iso-box ${active ? 'elec-coil-on' : ''}`} />
+            <text x="0" y="-1" textAnchor="middle" className="iso-label">A</text>
+            <text x="0" y="10" textAnchor="middle" className="iso-port-num">
+              {ma}mA
+            </text>
+            <text x="20" y="4" textAnchor="start" className="iso-label">
+              {comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* GRAFCET (IEC 60848): STEP */}
+      {comp.type === 'grafcet-step' && (() => {
+        const active = Boolean(runtime?.energized);
+        const init = Boolean(comp.config.initialStep);
+        return (
+          <g>
+            <line x1="0" y1="-22" x2="0" y2="-17" className="iso-stroke" />
+            <line x1="0" y1="17" x2="0" y2="22" className="iso-stroke" />
+            <line x1="17" y1="0" x2="22" y2="0" className="iso-stroke" />
+            <rect
+              x="-17"
+              y="-17"
+              width="34"
+              height="34"
+              className={`iso-box ${active ? 'grafcet-step-active' : ''}`}
+            />
+            {init && (
+              <rect
+                x="-13"
+                y="-13"
+                width="26"
+                height="26"
+                fill="none"
+                className="iso-stroke-thin"
+              />
+            )}
+            <text x="0" y="4" textAnchor="middle" className="iso-label">
+              {comp.label}
+            </text>
+            {active && (
+              <circle cx="0" cy="11" r="3.2" fill="#2563eb" />
+            )}
+          </g>
+        );
+      })()}
+
+      {/* GRAFCET (IEC 60848): TRANSITION */}
+      {comp.type === 'grafcet-transition' && (() => {
+        const firing = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="0" y1="-20" x2="0" y2="20" className="iso-stroke" />
+            <line
+              x1="-12"
+              y1="0"
+              x2="12"
+              y2="0"
+              stroke={firing ? '#16a34a' : 'var(--stroke)'}
+              strokeWidth="3.2"
+            />
+            <text x="16" y="4" textAnchor="start" className="iso-tag">
+              {comp.config.condition || '1'}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* GRAFCET (IEC 60848): ACTION */}
+      {comp.type === 'grafcet-action' && (() => {
+        const active = Boolean(runtime?.energized);
+        return (
+          <g>
+            <line x1="-38" y1="0" x2="-30" y2="0" className="iso-stroke" />
+            <rect
+              x="-30"
+              y="-14"
+              width="66"
+              height="28"
+              className={`iso-box ${active ? 'elec-coil-on' : ''}`}
+            />
+            <line x1="-14" y1="-14" x2="-14" y2="14" className="iso-stroke-thin" />
+            <text x="-22" y="4" textAnchor="middle" className="iso-port-num">N</text>
+            <text x="10" y="4" textAnchor="middle" className="iso-label">
+              {comp.config.actionTag || comp.label}
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* LADDER OVERLAY BADGE WHEN LADDER MODE ACTIVE */}
+      {ladderMode &&
+        (comp.type === 'elec-contact' ||
+          comp.type === 'elec-relay' ||
+          comp.type === 'elec-solenoid') && (
+          <text x="0" y="-28" textAnchor="middle" className="iso-port-num">
+            {comp.type === 'elec-contact'
+              ? comp.config.contactType === 'NC'
+                ? '─┤/├─'
+                : '─┤ ├─'
+              : '─( )─'}
+          </text>
+        )}
+
+      {/* T-JUNCTION / WIRE JUNCTION DOT */}
+      {(comp.type === 'pneumatic-tee' || comp.type === 'elec-junction') && (
+        <g>
+          <circle cx="0" cy="0" r="11" fill="transparent" />
+        </g>
+      )}
+
       {/* CANVAS ANNOTATION: TEXT NOTE */}
       {comp.type === 'text-note' && (
         <g>
@@ -1039,22 +1234,62 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
             transform={`translate(${port.dx}, ${port.dy})`}
             className="iso-port-group"
             onClick={(e) => onPortClick(e, comp.id, port.id)}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (comp.type !== 'pneumatic-tee' && comp.type !== 'elec-junction') {
+                e.stopPropagation();
+              }
+            }}
+            onPointerEnter={() =>
+              onPortHover?.({
+                compId: comp.id,
+                compLabel: comp.label,
+                portId: port.id,
+                portLabel: port.label,
+                isElectric,
+                pressure,
+                energized,
+                flowLpm: comp.type === 'flow-meter' ? runtime?.flowLpm : undefined,
+              })
+            }
+            onPointerLeave={() => onPortHover?.(null)}
           >
             <circle
-              r={isWireStart ? 6.5 : 4.5}
-              className={`iso-port ${pressurized ? 'is-pressurized' : ''} ${
+              r={
+                comp.type === 'pneumatic-tee' || comp.type === 'elec-junction'
+                  ? isWireStart
+                    ? 7
+                    : 5
+                  : isWireStart
+                    ? 6.5
+                    : 4.5
+              }
+              className={`iso-port ${
+                comp.type === 'pneumatic-tee' || comp.type === 'elec-junction'
+                  ? 'iso-junction-dot'
+                  : ''
+              } ${pressurized ? 'is-pressurized' : ''} ${
                 energized ? 'is-energized' : ''
               } ${isWireStart ? 'is-wiring' : ''}`}
             />
             <title>
               {isElectric
                 ? `Terminal ${port.label}: ${energized ? '24V' : '0V / Open'}`
-                : `Port ${port.label}: ${pressure.toFixed(1)} bar`}
+                : `Port ${port.label}: ${pressure.toFixed(2)} bar`}
             </title>
           </g>
         );
       })}
+
+      {/* Fault badge indicator when a live fault is injected */}
+      {comp.fault && comp.fault !== 'none' && (
+        <g className="fault-badge" transform={`translate(${haloWidth / 2 - 4}, ${-spec.height / 2 - 4})`}>
+          <circle cx="0" cy="0" r="7" fill="#dc2626" stroke="#fff" strokeWidth="1.2" />
+          <text x="0" y="3.5" textAnchor="middle" fill="#fff" fontSize="9.5" fontWeight="700">
+            !
+          </text>
+          <title>Active Fault: {comp.fault}</title>
+        </g>
+      )}
 
       {/* No floating text hint on buttons to keep CAD canvas clean */}
     </g>

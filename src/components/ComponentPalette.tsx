@@ -28,6 +28,7 @@ const PALETTE_GROUPS: PaletteGroup[] = [
       { key: 'air-frl', type: 'air-frl', title: 'Air Service Unit (FRL)' },
       { key: 'pressure-regulator', type: 'pressure-regulator', title: 'Pressure Regulator' },
       { key: 'air-reservoir', type: 'air-reservoir', title: 'Air Reservoir (Tank)' },
+      { key: 'pneumatic-tee', type: 'pneumatic-tee', title: 'T-Junction (Manifold)' },
     ],
   },
   {
@@ -85,6 +86,9 @@ const PALETTE_GROUPS: PaletteGroup[] = [
     items: [
       { key: 'pressure-gauge', type: 'pressure-gauge', title: 'Pressure Gauge' },
       { key: 'flow-meter', type: 'flow-meter', title: 'Flow Meter (L/min)' },
+      { key: 'elec-pressure-switch', type: 'elec-pressure-switch', title: 'Pressure Switch (P/E)' },
+      { key: 'elec-voltmeter', type: 'elec-voltmeter', title: 'DC Voltmeter (0–24V)' },
+      { key: 'elec-ammeter', type: 'elec-ammeter', title: 'DC Ammeter (mA)' },
     ],
   },
   {
@@ -94,6 +98,7 @@ const PALETTE_GROUPS: PaletteGroup[] = [
     items: [
       { key: 'elec-24v', type: 'elec-24v', title: '+24V DC Supply' },
       { key: 'elec-0v', type: 'elec-0v', title: '0V Ground' },
+      { key: 'elec-junction', type: 'elec-junction', title: 'Wire Junction Dot' },
       { key: 'elec-switch', type: 'elec-switch', title: 'Pushbutton (NO/NC)' },
       { key: 'elec-estop', type: 'elec-estop', title: 'Emergency Stop (NC)' },
       { key: 'elec-contact', type: 'elec-contact', title: 'Relay / Limit Contact' },
@@ -120,6 +125,29 @@ const PALETTE_GROUPS: PaletteGroup[] = [
       { key: 'lg-xor', type: 'logic-gate', title: 'XOR Gate (=1)', labelOverride: 'XOR', configOverride: { gateKind: 'XOR' } },
       { key: 'lg-rs', type: 'logic-rs', title: 'RS Latching Relay' },
       { key: 'lg-clk', type: 'logic-clock', title: 'Pulse / Clock Generator' },
+    ],
+  },
+  {
+    id: 'grafcet',
+    title: 'GRAFCET (IEC 60848)',
+    defaultOpen: false,
+    items: [
+      {
+        key: 'gf-init',
+        type: 'grafcet-step',
+        title: 'Initial Step (S0)',
+        labelOverride: 'S0',
+        configOverride: { initialStep: true },
+      },
+      {
+        key: 'gf-step',
+        type: 'grafcet-step',
+        title: 'GRAFCET Step (S1)',
+        labelOverride: 'S1',
+        configOverride: { initialStep: false },
+      },
+      { key: 'gf-trans', type: 'grafcet-transition', title: 'Transition (Condition)' },
+      { key: 'gf-act', type: 'grafcet-action', title: 'Action (Drive Y1/K1)' },
     ],
   },
   {

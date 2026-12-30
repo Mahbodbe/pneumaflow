@@ -215,6 +215,71 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
         </g>
       )}
 
+      {type === 'pneumatic-tee' && (
+        <g>
+          <line x1="4" y1="12" x2="32" y2="12" className="iso-stroke" />
+          <line x1="18" y1="12" x2="18" y2="22" className="iso-stroke" />
+          <circle cx="18" cy="12" r="3.5" className="iso-fill-solid" />
+        </g>
+      )}
+
+      {type === 'elec-junction' && (
+        <g>
+          <line x1="4" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+          <line x1="18" y1="12" x2="18" y2="22" className="iso-stroke-thin" />
+          <circle cx="18" cy="12" r="3.2" className="iso-fill-solid" />
+        </g>
+      )}
+
+      {type === 'elec-pressure-switch' && (
+        <g>
+          <line x1="2" y1="12" x2="10" y2="12" className="iso-stroke-thin" />
+          <rect x="10" y="5" width="16" height="14" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">P/E</text>
+        </g>
+      )}
+
+      {type === 'elec-voltmeter' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="5" className="iso-stroke-thin" />
+          <line x1="18" y1="19" x2="18" y2="22" className="iso-stroke-thin" />
+          <circle cx="18" cy="12" r="7" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">V</text>
+        </g>
+      )}
+
+      {type === 'elec-ammeter' && (
+        <g>
+          <line x1="18" y1="2" x2="18" y2="5" className="iso-stroke-thin" />
+          <line x1="18" y1="19" x2="18" y2="22" className="iso-stroke-thin" />
+          <circle cx="18" cy="12" r="7" className="iso-box" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">A</text>
+        </g>
+      )}
+
+      {type === 'grafcet-step' && (
+        <g>
+          <rect x="10" y="4" width="16" height="16" className="iso-box" />
+          <rect x="12.5" y="6.5" width="11" height="11" className="iso-stroke-thin" fill="none" />
+          <text x="18" y="15" textAnchor="middle" className="palette-glyph">S</text>
+        </g>
+      )}
+
+      {type === 'grafcet-transition' && (
+        <g>
+          <line x1="18" y1="3" x2="18" y2="21" className="iso-stroke-thin" />
+          <line x1="10" y1="12" x2="26" y2="12" className="iso-stroke" />
+        </g>
+      )}
+
+      {type === 'grafcet-action' && (
+        <g>
+          <line x1="3" y1="12" x2="9" y2="12" className="iso-stroke-thin" />
+          <rect x="9" y="6" width="22" height="12" className="iso-box" />
+          <text x="20" y="15" textAnchor="middle" className="palette-glyph">Y1</text>
+        </g>
+      )}
+
       {type === 'text-note' && (
         <g>
           <rect x="5" y="4" width="26" height="16" rx="2" className="iso-enclosure" />
