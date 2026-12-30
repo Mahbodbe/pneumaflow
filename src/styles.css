@@ -1546,3 +1546,8 @@ input:focus-visible {
   display: flex;
   gap: 5px;
 }
+
+/* === FluidSIM-style physical spool slide animation on directional valves === */
+.valve-spool-slide {
+  transition: transform 85ms cubic-bezier(0.22, 1, 0.36, 1);
+}

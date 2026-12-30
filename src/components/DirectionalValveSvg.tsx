@@ -188,17 +188,30 @@ function renderSideActuation(
         onPointerDown={(e) => {
           if (interactive && opts.comp && opts.onButtonDown) {
             e.stopPropagation();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore if synthetic event
+            }
             opts.onButtonDown(opts.comp, side);
           }
         }}
         onPointerUp={(e) => {
           if (interactive && opts.comp && opts.onButtonUp) {
             e.stopPropagation();
+            try {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            } catch {
+              // ignore
+            }
             opts.onButtonUp(opts.comp, side);
           }
         }}
-        onPointerLeave={() => {
+        onPointerCancel={(e) => {
           if (interactive && !isDetent && opts.pressed && opts.comp && opts.onButtonUp) {
+            e.stopPropagation();
             opts.onButtonUp(opts.comp, side);
           }
         }}
@@ -385,9 +398,68 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
   const is53 = rv.body === '5/3';
   const is42or52 = rv.body === '4/2' || rv.body === '5/2';
   const halfW = is53 ? 57 : is42or52 ? 40 : 32;
+  const boxW = is53 ? 38 : is42or52 ? 40 : 32;
+  // FluidSIM-style physical spool shift: active box slides into alignment with the fixed ports
+  const spoolShiftX = runtime
+    ? is53
+      ? valvePos === 1
+        ? boxW
+        : valvePos === 2
+          ? -boxW
+          : 0
+      : valvePos === 1
+        ? boxW
+        : 0
+    : 0;
 
   return (
     <g>
+      {/* STATIONARY PORT STEMS & TERMINATORS (anchored to connected pipes) */}
+      {rv.body === '2/2' && (
+        <g>
+          {renderPortStem('2', 16, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 16, 'bottom', rv.portTerminators['1'])}
+        </g>
+      )}
+      {rv.body === '3/2' && (
+        <g>
+          {renderPortStem('2', 9, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 9, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 23, 'bottom', rv.portTerminators['3'])}
+        </g>
+      )}
+      {rv.body === '4/2' && (
+        <g>
+          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
+          {renderPortStem('1', 12, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 28, 'bottom', rv.portTerminators['3'])}
+        </g>
+      )}
+      {rv.body === '5/2' && (
+        <g>
+          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
+          {renderPortStem('5', 8, 'bottom', rv.portTerminators['5'])}
+          {renderPortStem('1', 20, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 32, 'bottom', rv.portTerminators['3'])}
+        </g>
+      )}
+      {rv.body === '5/3' && (
+        <g>
+          {renderPortStem('4', -8, 'top', rv.portTerminators['4'])}
+          {renderPortStem('2', 8, 'top', rv.portTerminators['2'])}
+          {renderPortStem('5', -12, 'bottom', rv.portTerminators['5'])}
+          {renderPortStem('1', 0, 'bottom', rv.portTerminators['1'])}
+          {renderPortStem('3', 12, 'bottom', rv.portTerminators['3'])}
+        </g>
+      )}
+
+      {/* SLIDING VALVE SPOOL (BOXES + INTERNAL ARROWS + SIDE ACTUATIONS) */}
+      <g
+        className="valve-spool-slide"
+        style={{ transform: `translateX(${spoolShiftX}px)` }}
+      >
       {/* VALVE BODY BOXES & INTERNAL FLOW SYMBOLS */}
       {rv.body === '2/2' && (
         <g>
@@ -433,9 +505,6 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
               <line x1="11" y1="-5" x2="21" y2="-5" className="iso-stroke-thin" />
             </>
           )}
-          {/* Port stems on resting (right) box */}
-          {renderPortStem('2', 16, 'top', rv.portTerminators['2'])}
-          {renderPortStem('1', 16, 'bottom', rv.portTerminators['1'])}
         </g>
       )}
 
@@ -487,10 +556,6 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
               <line x1="19" y1="7" x2="27" y2="7" className="iso-stroke-thin" />
             </>
           )}
-          {/* Port stems all on resting (right) box */}
-          {renderPortStem('2', 9, 'top', rv.portTerminators['2'])}
-          {renderPortStem('1', 9, 'bottom', rv.portTerminators['1'])}
-          {renderPortStem('3', 23, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -520,11 +585,6 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
           <polygon points="28,-15 22,-10 28,-7" className="iso-arrow" />
           <line x1="12" y1="-15" x2="27" y2="12" className="iso-stroke-thin" />
           <polygon points="28,15 28,7 22,10" className="iso-arrow" />
-          {/* Port stems all on resting (right) box */}
-          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
-          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
-          {renderPortStem('1', 12, 'bottom', rv.portTerminators['1'])}
-          {renderPortStem('3', 28, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -558,12 +618,6 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
           <polygon points="8,15 12,9 6,8" className="iso-arrow" />
           <line x1="32" y1="15" x2="32" y2="8" className="iso-stroke-thin" />
           <line x1="28" y1="8" x2="36" y2="8" className="iso-stroke-thin" />
-          {/* Port stems all on resting (right) box */}
-          {renderPortStem('4', 12, 'top', rv.portTerminators['4'])}
-          {renderPortStem('2', 28, 'top', rv.portTerminators['2'])}
-          {renderPortStem('5', 8, 'bottom', rv.portTerminators['5'])}
-          {renderPortStem('1', 20, 'bottom', rv.portTerminators['1'])}
-          {renderPortStem('3', 32, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -648,13 +702,6 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
           <polygon points="48,-14 43,-9 50,-7" className="iso-arrow" />
           <line x1="29" y1="-12" x2="44" y2="12" className="iso-stroke-thin" />
           <polygon points="45,14 45,6 39,10" className="iso-arrow" />
-
-          {/* Port stems all on resting (center) box [-19..19] */}
-          {renderPortStem('4', -8, 'top', rv.portTerminators['4'])}
-          {renderPortStem('2', 8, 'top', rv.portTerminators['2'])}
-          {renderPortStem('5', -12, 'bottom', rv.portTerminators['5'])}
-          {renderPortStem('1', 0, 'bottom', rv.portTerminators['1'])}
-          {renderPortStem('3', 12, 'bottom', rv.portTerminators['3'])}
         </g>
       )}
 
@@ -675,6 +722,7 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
         onButtonDown,
         onButtonUp,
       })}
+      </g>
 
       {conflict && (
         <g transform="translate(0, -36)">
