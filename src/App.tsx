@@ -98,6 +98,7 @@ export const App: React.FC = () => {
   const [showDiagModal, setShowDiagModal] = useState(false);
   const [showCascadeModal, setShowCascadeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
   const [running, setRunning] = useState(true);
   const [simSpeed, setSimSpeed] = useState<number>(1);
   const [selectTool, setSelectTool] = useState<'pan' | 'box'>('pan');
@@ -1029,10 +1030,10 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">PneumaFlow</div>
-
+      <header className="topbar" onClick={() => setOpenMenu(null)}>
         <div className="toolbar-group">
+          <div className="brand">PneumaFlow</div>
+
           <select
             aria-label="Load preset circuit"
             value={
@@ -1063,23 +1064,131 @@ export const App: React.FC = () => {
             title="Edit circuit name (used in Title Block & exports)"
           />
 
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setShowProjectsModal(true)}
-            title="Manage local saved circuits"
-          >
-            Projects
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={handleNewBlank}
-            title="New blank canvas"
-          >
-            New
-          </button>
+          <div className="menu-wrap" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`btn ${openMenu === 'file' ? 'btn-active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'file' ? null : 'file'))}
+            >
+              File ▾
+            </button>
+            {openMenu === 'file' && (
+              <div className="toolbar-dropdown">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    handleNewBlank();
+                    setOpenMenu(null);
+                  }}
+                >
+                  New Blank Canvas
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setShowProjectsModal(true);
+                    setOpenMenu(null);
+                  }}
+                >
+                  Local Projects…
+                </button>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    handleSaveJson();
+                    setOpenMenu(null);
+                  }}
+                >
+                  Save JSON
+                </button>
+                <label className="dropdown-item">
+                  Open JSON…
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => {
+                      handleLoadJson(e);
+                      setOpenMenu(null);
+                    }}
+                    hidden
+                  />
+                </label>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    void handleShareUrl();
+                    setOpenMenu(null);
+                  }}
+                >
+                  {shareCopied ? 'Link Copied!' : 'Copy Share Link'}
+                </button>
+              </div>
+            )}
+          </div>
 
+          <div className="menu-wrap" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`btn ${openMenu === 'export' ? 'btn-active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'export' ? null : 'export'))}
+            >
+              Export ▾
+            </button>
+            {openMenu === 'export' && (
+              <div className="toolbar-dropdown">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    handleExportSvg();
+                    setOpenMenu(null);
+                  }}
+                >
+                  Export SVG (Title Block)
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    handleExportPng();
+                    setOpenMenu(null);
+                  }}
+                >
+                  Export PNG (300-DPI)
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    handlePrintPdf();
+                    setOpenMenu(null);
+                  }}
+                >
+                  Print / Vector PDF
+                </button>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setShowDiagModal(true);
+                    setOpenMenu(null);
+                  }}
+                >
+                  Diagnostics &amp; BOM…
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="toolbar-group">
           <button
             type="button"
             className={`btn ${running ? 'btn-active' : ''}`}
@@ -1115,15 +1224,6 @@ export const App: React.FC = () => {
             <option value={0.5}>0.5x</option>
             <option value={1}>1x</option>
           </select>
-          <button
-            type="button"
-            className={`btn ${selectTool === 'box' ? 'btn-active' : ''}`}
-            disabled={running}
-            onClick={() => setSelectTool((t) => (t === 'box' ? 'pan' : 'box'))}
-            title="Toggle Box Select vs Pan mode (or hold Shift + drag)"
-          >
-            {selectTool === 'box' ? 'Box' : 'Pan'}
-          </button>
           <button type="button" className="btn" onClick={handleReset}>
             Reset
           </button>
@@ -1145,12 +1245,21 @@ export const App: React.FC = () => {
           >
             Redo
           </button>
+          <button
+            type="button"
+            className={`btn ${selectTool === 'box' ? 'btn-active' : ''}`}
+            disabled={running}
+            onClick={() => setSelectTool((t) => (t === 'box' ? 'pan' : 'box'))}
+            title="Toggle Box Select vs Pan mode (or hold Shift + drag)"
+          >
+            {selectTool === 'box' ? 'Box' : 'Pan'}
+          </button>
         </div>
 
         <div className="toolbar-group">
           <button
             type="button"
-            className="btn"
+            className="btn btn-icon"
             onClick={() => handleZoomBy(1.18)}
             title="Zoom Out"
           >
@@ -1166,7 +1275,7 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-icon"
             onClick={() => handleZoomBy(0.84)}
             title="Zoom In"
           >
@@ -1198,6 +1307,16 @@ export const App: React.FC = () => {
               Faults ({activeFaultCount}) ✕
             </button>
           )}
+          {simState.conflicts.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => setShowDiagModal(true)}
+              title="View active signal conflicts"
+            >
+              Conflict ({simState.conflicts.length})
+            </button>
+          )}
           <button
             type="button"
             className={`btn ${ladderMode ? 'btn-active' : ''}`}
@@ -1212,56 +1331,22 @@ export const App: React.FC = () => {
             onClick={() => setAudioEnabled((v) => !v)}
             title="Toggle synthesized pneumatic exhaust & buzzer sound"
           >
-            {audioEnabled ? 'Sound ON' : 'Mute'}
+            {audioEnabled ? 'Sound' : 'Mute'}
           </button>
           <button
             type="button"
             className={`btn ${showDiagram ? 'btn-active' : ''}`}
             onClick={() => setShowDiagram((s) => !s)}
           >
-            Diagram
+            Scope
           </button>
-          <button
-            type="button"
-            className={`btn ${simState.conflicts.length > 0 ? 'btn-danger' : ''}`}
-            onClick={() => setShowDiagModal(true)}
-            title="Live Diagnostics & Bill of Materials (BOM)"
-          >
-            {simState.conflicts.length > 0
-              ? `Diag (${simState.conflicts.length}!)`
-              : 'BOM'}
-          </button>
-          <button type="button" className="btn" onClick={handleExportSvg} title="Export standalone SVG">
-            SVG
-          </button>
-          <button type="button" className="btn" onClick={handleExportPng} title="Export 300-DPI PNG image">
-            PNG
-          </button>
-          <button type="button" className="btn" onClick={handlePrintPdf} title="Print / Save Vector PDF">
-            PDF
-          </button>
-          <button
-            type="button"
-            className={`btn ${shareCopied ? 'btn-active' : ''}`}
-            onClick={() => void handleShareUrl()}
-            title="Copy shareable circuit URL"
-          >
-            {shareCopied ? 'Copied!' : 'Share'}
-          </button>
-          <button type="button" className="btn" onClick={handleSaveJson}>
-            Save
-          </button>
-          <label className="btn">
-            Open
-            <input type="file" accept=".json" onChange={handleLoadJson} hidden />
-          </label>
           <select
             aria-label="Color theme"
             value={theme}
             onChange={(e) =>
               setTheme(e.target.value as 'light' | 'dark' | 'amoled')
             }
-            className="preset-select"
+            className="preset-select theme-select"
           >
             <option value="light">Light</option>
             <option value="dark">Dark</option>
