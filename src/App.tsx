@@ -1426,8 +1426,16 @@ export const App: React.FC = () => {
                 );
                 const cTo = circuit.components.find((c) => c.id === conn.toComp);
                 if (!cFrom || !cTo) return null;
-                const pA = getPortWorldPos(cFrom, conn.fromPort);
-                const pB = getPortWorldPos(cTo, conn.toPort);
+                const pA = getPortWorldPos(
+                  cFrom,
+                  conn.fromPort,
+                  simState.compStates[cFrom.id]
+                );
+                const pB = getPortWorldPos(
+                  cTo,
+                  conn.toPort,
+                  simState.compStates[cTo.id]
+                );
                 if (!pA || !pB) return null;
 
                 const isElec =

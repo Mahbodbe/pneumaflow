@@ -1,7 +1,11 @@
 import React from 'react';
 import { COMPONENT_SPECS, getComponentPorts, portKey } from '../engine/components';
 import type { CircuitComponent, ComponentRuntimeState } from '../engine/types';
-import { isDirectionalValve, resolveValveConfig } from '../engine/valveConfig';
+import {
+  getValveSpoolShiftX,
+  isDirectionalValve,
+  resolveValveConfig,
+} from '../engine/valveConfig';
 import { CylinderSvg } from './CylinderSvg';
 import { DirectionalValveSvg } from './DirectionalValveSvg';
 
@@ -1227,11 +1231,15 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         const energized = isElectric && Boolean(energizedPorts?.[pk]);
         const isWireStart =
           wiringFrom?.compId === comp.id && wiringFrom?.portId === port.id;
+        const portDx =
+          port.kind === 'pilot' && runtime
+            ? port.dx + getValveSpoolShiftX(comp, runtime)
+            : port.dx;
 
         return (
           <g
             key={port.id}
-            transform={`translate(${port.dx}, ${port.dy})`}
+            transform={`translate(${portDx}, ${port.dy})`}
             className="iso-port-group"
             onClick={(e) => onPortClick(e, comp.id, port.id)}
             onPointerDown={(e) => {

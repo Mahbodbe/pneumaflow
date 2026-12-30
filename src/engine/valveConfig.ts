@@ -245,3 +245,21 @@ export function applyValveConfigPatch(
   }
   return patch;
 }
+
+/**
+ * Horizontal local-space shift (px) of a directional valve's sliding spool body
+ * so the active flow box aligns directly over the stationary working ports (1..5).
+ */
+export function getValveSpoolShiftX(
+  comp: Pick<CircuitComponent, 'type' | 'config'>,
+  runtime?: { valvePos: 0 | 1 | 2 }
+): number {
+  if (!runtime || !isDirectionalValve(comp.type)) return 0;
+  const rv = resolveValveConfig(comp);
+  const boxW =
+    rv.body === '5/3' ? 38 : rv.body === '4/2' || rv.body === '5/2' ? 40 : 32;
+  if (rv.body === '5/3') {
+    return runtime.valvePos === 1 ? boxW : runtime.valvePos === 2 ? -boxW : 0;
+  }
+  return runtime.valvePos === 1 ? boxW : 0;
+}

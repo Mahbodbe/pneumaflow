@@ -400,29 +400,24 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
   const halfW = is53 ? 57 : is42or52 ? 40 : 32;
   const boxW = is53 ? 38 : is42or52 ? 40 : 32;
 
-  // FluidSIM-style in-frame spool swap:
-  // Outer boxes, side actuators, and ALL ports (working + pilot 12/14) stay anchored to pipes,
-  // while the internal flow symbols swap so the active flow path aligns directly with the ports.
-  const swapped2Pos = Boolean(runtime) && !is53 && valvePos === 1;
-  const shiftLeftIn2Pos = swapped2Pos ? boxW : 0;
-  const shiftRightIn2Pos = swapped2Pos ? -boxW : 0;
-
-  const shiftLeft53 =
-    Boolean(runtime) && is53 ? (valvePos === 1 ? boxW : 0) : 0;
-  const shiftCenter53 =
-    Boolean(runtime) && is53
+  // Physical spool shift: the valve boxes + internal arrows + side actuators slide together
+  // so the active box aligns over the fixed working ports (1..5), while pilot ports (12/14)
+  // and their connected pipes move in lockstep with the sliding valve edges.
+  const spoolShiftX = runtime
+    ? is53
       ? valvePos === 1
-        ? -boxW
+        ? boxW
         : valvePos === 2
-          ? boxW
+          ? -boxW
           : 0
-      : 0;
-  const shiftRight53 =
-    Boolean(runtime) && is53 ? (valvePos === 2 ? -boxW : 0) : 0;
+      : valvePos === 1
+        ? boxW
+        : 0
+    : 0;
 
   return (
     <g>
-      {/* STATIONARY PORT STEMS & TERMINATORS (anchored to connected pipes) */}
+      {/* STATIONARY PORT STEMS & TERMINATORS (anchored to working pipes 1..5) */}
       {rv.body === '2/2' && (
         <g>
           {renderPortStem('2', 16, 'top', rv.portTerminators['2'])}
@@ -463,7 +458,8 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
         </g>
       )}
 
-      {/* VALVE BODY BOXES & INTERNAL FLOW SYMBOLS */}
+      {/* SLIDING VALVE FRAME (BOXES + ORIGINAL ARROWS + SIDE ACTUATIONS) */}
+      <g transform={`translate(${spoolShiftX}, 0)`}>
       {rv.body === '2/2' && (
         <g>
           <rect
@@ -471,47 +467,41 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             y="-18"
             width="32"
             height="36"
-            className="iso-box"
+            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
           />
           <rect
             x="0"
             y="-18"
             width="32"
             height="36"
-            className={`iso-box ${runtime ? 'iso-box-active' : ''}`}
+            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          {/* Actuated symbols (left at rest, right when actuated) */}
-          <g transform={`translate(${shiftLeftIn2Pos}, 0)`}>
-            {!rv.normallyOpen ? (
-              <>
-                <line x1="-16" y1="13" x2="-16" y2="-11" className="iso-stroke-thin" />
-                <polygon points="-16,-14 -19,-7 -13,-7" className="iso-arrow" />
-              </>
-            ) : (
-              <>
-                <line x1="-16" y1="14" x2="-16" y2="5" className="iso-stroke-thin" />
-                <line x1="-21" y1="5" x2="-11" y2="5" className="iso-stroke-thin" />
-                <line x1="-16" y1="-14" x2="-16" y2="-5" className="iso-stroke-thin" />
-                <line x1="-21" y1="-5" x2="-11" y2="-5" className="iso-stroke-thin" />
-              </>
-            )}
-          </g>
-          {/* Resting symbols (right at rest, left when actuated) */}
-          <g transform={`translate(${shiftRightIn2Pos}, 0)`}>
-            {rv.normallyOpen ? (
-              <>
-                <line x1="16" y1="13" x2="16" y2="-11" className="iso-stroke-thin" />
-                <polygon points="16,-14 13,-7 19,-7" className="iso-arrow" />
-              </>
-            ) : (
-              <>
-                <line x1="16" y1="14" x2="16" y2="5" className="iso-stroke-thin" />
-                <line x1="11" y1="5" x2="21" y2="5" className="iso-stroke-thin" />
-                <line x1="16" y1="-14" x2="16" y2="-5" className="iso-stroke-thin" />
-                <line x1="11" y1="-5" x2="21" y2="-5" className="iso-stroke-thin" />
-              </>
-            )}
-          </g>
+          {!rv.normallyOpen ? (
+            <>
+              <line x1="-16" y1="13" x2="-16" y2="-11" className="iso-stroke-thin" />
+              <polygon points="-16,-14 -19,-7 -13,-7" className="iso-arrow" />
+            </>
+          ) : (
+            <>
+              <line x1="-16" y1="14" x2="-16" y2="5" className="iso-stroke-thin" />
+              <line x1="-21" y1="5" x2="-11" y2="5" className="iso-stroke-thin" />
+              <line x1="-16" y1="-14" x2="-16" y2="-5" className="iso-stroke-thin" />
+              <line x1="-21" y1="-5" x2="-11" y2="-5" className="iso-stroke-thin" />
+            </>
+          )}
+          {rv.normallyOpen ? (
+            <>
+              <line x1="16" y1="13" x2="16" y2="-11" className="iso-stroke-thin" />
+              <polygon points="16,-14 13,-7 19,-7" className="iso-arrow" />
+            </>
+          ) : (
+            <>
+              <line x1="16" y1="14" x2="16" y2="5" className="iso-stroke-thin" />
+              <line x1="11" y1="5" x2="21" y2="5" className="iso-stroke-thin" />
+              <line x1="16" y1="-14" x2="16" y2="-5" className="iso-stroke-thin" />
+              <line x1="11" y1="-5" x2="21" y2="-5" className="iso-stroke-thin" />
+            </>
+          )}
         </g>
       )}
 
@@ -522,51 +512,45 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             y="-18"
             width="32"
             height="36"
-            className="iso-box"
+            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
           />
           <rect
             x="0"
             y="-18"
             width="32"
             height="36"
-            className={`iso-box ${runtime ? 'iso-box-active' : ''}`}
+            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          {/* Actuated symbols (left at rest, swaps into right port-box when active) */}
-          <g transform={`translate(${shiftLeftIn2Pos}, 0)`}>
-            {!rv.normallyOpen ? (
-              <>
-                <line x1="-23" y1="15" x2="-23" y2="-11" className="iso-stroke-thin" />
-                <polygon points="-23,-15 -26,-8 -20,-8" className="iso-arrow" />
-                <line x1="-9" y1="15" x2="-9" y2="7" className="iso-stroke-thin" />
-                <line x1="-13" y1="7" x2="-5" y2="7" className="iso-stroke-thin" />
-              </>
-            ) : (
-              <>
-                <line x1="-23" y1="-15" x2="-10" y2="12" className="iso-stroke-thin" />
-                <polygon points="-9,15 -9,7 -15,10" className="iso-arrow" />
-                <line x1="-23" y1="15" x2="-23" y2="7" className="iso-stroke-thin" />
-                <line x1="-27" y1="7" x2="-19" y2="7" className="iso-stroke-thin" />
-              </>
-            )}
-          </g>
-          {/* Resting symbols (right at rest, swaps into left box when active) */}
-          <g transform={`translate(${shiftRightIn2Pos}, 0)`}>
-            {!rv.normallyOpen ? (
-              <>
-                <line x1="9" y1="-15" x2="22" y2="12" className="iso-stroke-thin" />
-                <polygon points="23,15 23,7 17,10" className="iso-arrow" />
-                <line x1="9" y1="15" x2="9" y2="7" className="iso-stroke-thin" />
-                <line x1="5" y1="7" x2="13" y2="7" className="iso-stroke-thin" />
-              </>
-            ) : (
-              <>
-                <line x1="9" y1="15" x2="9" y2="-11" className="iso-stroke-thin" />
-                <polygon points="9,-15 6,-8 12,-8" className="iso-arrow" />
-                <line x1="23" y1="15" x2="23" y2="7" className="iso-stroke-thin" />
-                <line x1="19" y1="7" x2="27" y2="7" className="iso-stroke-thin" />
-              </>
-            )}
-          </g>
+          {!rv.normallyOpen ? (
+            <>
+              <line x1="-23" y1="15" x2="-23" y2="-11" className="iso-stroke-thin" />
+              <polygon points="-23,-15 -26,-8 -20,-8" className="iso-arrow" />
+              <line x1="-9" y1="15" x2="-9" y2="7" className="iso-stroke-thin" />
+              <line x1="-13" y1="7" x2="-5" y2="7" className="iso-stroke-thin" />
+            </>
+          ) : (
+            <>
+              <line x1="-23" y1="-15" x2="-10" y2="12" className="iso-stroke-thin" />
+              <polygon points="-9,15 -9,7 -15,10" className="iso-arrow" />
+              <line x1="-23" y1="15" x2="-23" y2="7" className="iso-stroke-thin" />
+              <line x1="-27" y1="7" x2="-19" y2="7" className="iso-stroke-thin" />
+            </>
+          )}
+          {!rv.normallyOpen ? (
+            <>
+              <line x1="9" y1="-15" x2="22" y2="12" className="iso-stroke-thin" />
+              <polygon points="23,15 23,7 17,10" className="iso-arrow" />
+              <line x1="9" y1="15" x2="9" y2="7" className="iso-stroke-thin" />
+              <line x1="5" y1="7" x2="13" y2="7" className="iso-stroke-thin" />
+            </>
+          ) : (
+            <>
+              <line x1="9" y1="15" x2="9" y2="-11" className="iso-stroke-thin" />
+              <polygon points="9,-15 6,-8 12,-8" className="iso-arrow" />
+              <line x1="23" y1="15" x2="23" y2="7" className="iso-stroke-thin" />
+              <line x1="19" y1="7" x2="27" y2="7" className="iso-stroke-thin" />
+            </>
+          )}
         </g>
       )}
 
@@ -577,27 +561,23 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             y="-18"
             width="40"
             height="36"
-            className="iso-box"
+            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
           />
           <rect
             x="0"
             y="-18"
             width="40"
             height="36"
-            className={`iso-box ${runtime ? 'iso-box-active' : ''}`}
+            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          <g transform={`translate(${shiftLeftIn2Pos}, 0)`}>
-            <line x1="-28" y1="15" x2="-28" y2="-11" className="iso-stroke-thin" />
-            <polygon points="-28,-15 -31,-8 -25,-8" className="iso-arrow" />
-            <line x1="-12" y1="-15" x2="-12" y2="11" className="iso-stroke-thin" />
-            <polygon points="-12,15 -15,8 -9,8" className="iso-arrow" />
-          </g>
-          <g transform={`translate(${shiftRightIn2Pos}, 0)`}>
-            <line x1="12" y1="15" x2="27" y2="-12" className="iso-stroke-thin" />
-            <polygon points="28,-15 22,-10 28,-7" className="iso-arrow" />
-            <line x1="12" y1="-15" x2="27" y2="12" className="iso-stroke-thin" />
-            <polygon points="28,15 28,7 22,10" className="iso-arrow" />
-          </g>
+          <line x1="-28" y1="15" x2="-28" y2="-11" className="iso-stroke-thin" />
+          <polygon points="-28,-15 -31,-8 -25,-8" className="iso-arrow" />
+          <line x1="-12" y1="-15" x2="-12" y2="11" className="iso-stroke-thin" />
+          <polygon points="-12,15 -15,8 -9,8" className="iso-arrow" />
+          <line x1="12" y1="15" x2="27" y2="-12" className="iso-stroke-thin" />
+          <polygon points="28,-15 22,-10 28,-7" className="iso-arrow" />
+          <line x1="12" y1="-15" x2="27" y2="12" className="iso-stroke-thin" />
+          <polygon points="28,15 28,7 22,10" className="iso-arrow" />
         </g>
       )}
 
@@ -608,108 +588,105 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
             y="-18"
             width="40"
             height="36"
-            className="iso-box"
+            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
           />
           <rect
             x="0"
             y="-18"
             width="40"
             height="36"
-            className={`iso-box ${runtime ? 'iso-box-active' : ''}`}
+            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          <g transform={`translate(${shiftLeftIn2Pos}, 0)`}>
-            <line x1="-20" y1="15" x2="-28" y2="-12" className="iso-stroke-thin" />
-            <polygon points="-28,-15 -31,-8 -24,-9" className="iso-arrow" />
-            <line x1="-12" y1="-15" x2="-8" y2="12" className="iso-stroke-thin" />
-            <polygon points="-8,15 -6,8 -12,9" className="iso-arrow" />
-            <line x1="-32" y1="15" x2="-32" y2="8" className="iso-stroke-thin" />
-            <line x1="-36" y1="8" x2="-28" y2="8" className="iso-stroke-thin" />
-          </g>
-          <g transform={`translate(${shiftRightIn2Pos}, 0)`}>
-            <line x1="20" y1="15" x2="28" y2="-12" className="iso-stroke-thin" />
-            <polygon points="28,-15 24,-9 31,-8" className="iso-arrow" />
-            <line x1="12" y1="-15" x2="8" y2="12" className="iso-stroke-thin" />
-            <polygon points="8,15 12,9 6,8" className="iso-arrow" />
-            <line x1="32" y1="15" x2="32" y2="8" className="iso-stroke-thin" />
-            <line x1="28" y1="8" x2="36" y2="8" className="iso-stroke-thin" />
-          </g>
+          <line x1="-20" y1="15" x2="-28" y2="-12" className="iso-stroke-thin" />
+          <polygon points="-28,-15 -31,-8 -24,-9" className="iso-arrow" />
+          <line x1="-12" y1="-15" x2="-8" y2="12" className="iso-stroke-thin" />
+          <polygon points="-8,15 -6,8 -12,9" className="iso-arrow" />
+          <line x1="-32" y1="15" x2="-32" y2="8" className="iso-stroke-thin" />
+          <line x1="-36" y1="8" x2="-28" y2="8" className="iso-stroke-thin" />
+          <line x1="20" y1="15" x2="28" y2="-12" className="iso-stroke-thin" />
+          <polygon points="28,-15 24,-9 31,-8" className="iso-arrow" />
+          <line x1="12" y1="-15" x2="8" y2="12" className="iso-stroke-thin" />
+          <polygon points="8,15 12,9 6,8" className="iso-arrow" />
+          <line x1="32" y1="15" x2="32" y2="8" className="iso-stroke-thin" />
+          <line x1="28" y1="8" x2="36" y2="8" className="iso-stroke-thin" />
         </g>
       )}
 
       {rv.body === '5/3' && (
         <g>
-          <rect x="-57" y="-18" width="38" height="36" className="iso-box" />
+          <rect
+            x="-57"
+            y="-18"
+            width="38"
+            height="36"
+            className={`iso-box ${valvePos === 1 ? 'iso-box-active' : ''}`}
+          />
           <rect
             x="-19"
             y="-18"
             width="38"
             height="36"
-            className={`iso-box ${runtime ? 'iso-box-active' : ''}`}
+            className={`iso-box ${valvePos === 0 ? 'iso-box-active' : ''}`}
           />
-          <rect x="19" y="-18" width="38" height="36" className="iso-box" />
+          <rect
+            x="19"
+            y="-18"
+            width="38"
+            height="36"
+            className={`iso-box ${valvePos === 2 ? 'iso-box-active' : ''}`}
+          />
+          <line x1="-38" y1="14" x2="-47" y2="-12" className="iso-stroke-thin" />
+          <polygon points="-48,-14 -50,-7 -43,-9" className="iso-arrow" />
+          <line x1="-29" y1="-12" x2="-44" y2="12" className="iso-stroke-thin" />
+          <polygon points="-45,14 -39,10 -45,6" className="iso-arrow" />
 
-          {/* Left box arrows (1->4, 2->3) */}
-          <g transform={`translate(${shiftLeft53}, 0)`}>
-            <line x1="-38" y1="14" x2="-47" y2="-12" className="iso-stroke-thin" />
-            <polygon points="-48,-14 -50,-7 -43,-9" className="iso-arrow" />
-            <line x1="-29" y1="-12" x2="-44" y2="12" className="iso-stroke-thin" />
-            <polygon points="-45,14 -39,10 -45,6" className="iso-arrow" />
-          </g>
+          {rv.centerType === 'closed' && (
+            <>
+              <line x1="-9" y1="-14" x2="-9" y2="-6" className="iso-stroke-thin" />
+              <line x1="-13" y1="-6" x2="-5" y2="-6" className="iso-stroke-thin" />
+              <line x1="9" y1="-14" x2="9" y2="-6" className="iso-stroke-thin" />
+              <line x1="5" y1="-6" x2="13" y2="-6" className="iso-stroke-thin" />
+              <line x1="-11" y1="14" x2="-11" y2="6" className="iso-stroke-thin" />
+              <line x1="-15" y1="6" x2="-7" y2="6" className="iso-stroke-thin" />
+              <line x1="0" y1="14" x2="0" y2="6" className="iso-stroke-thin" />
+              <line x1="-4" y1="6" x2="4" y2="6" className="iso-stroke-thin" />
+              <line x1="11" y1="14" x2="11" y2="6" className="iso-stroke-thin" />
+              <line x1="7" y1="6" x2="15" y2="6" className="iso-stroke-thin" />
+            </>
+          )}
+          {rv.centerType === 'exhaust' && (
+            <>
+              <line x1="0" y1="14" x2="0" y2="6" className="iso-stroke-thin" />
+              <line x1="-4" y1="6" x2="4" y2="6" className="iso-stroke-thin" />
+              <line x1="-10" y1="-13" x2="-10" y2="11" className="iso-stroke-thin" />
+              <polygon points="-10,14 -13,7 -7,7" className="iso-arrow" />
+              <line x1="10" y1="-13" x2="10" y2="11" className="iso-stroke-thin" />
+              <polygon points="10,14 7,7 13,7" className="iso-arrow" />
+            </>
+          )}
+          {rv.centerType === 'pressure' && (
+            <>
+              <line x1="0" y1="14" x2="0" y2="-2" className="iso-stroke-thin" />
+              <line x1="-10" y1="-2" x2="10" y2="-2" className="iso-stroke-thin" />
+              <line x1="-10" y1="-2" x2="-10" y2="-11" className="iso-stroke-thin" />
+              <polygon points="-10,-14 -13,-8 -7,-8" className="iso-arrow" />
+              <line x1="10" y1="-2" x2="10" y2="-11" className="iso-stroke-thin" />
+              <polygon points="10,-14 7,-8 13,-8" className="iso-arrow" />
+              <line x1="-12" y1="14" x2="-12" y2="7" className="iso-stroke-thin" />
+              <line x1="-16" y1="7" x2="-8" y2="7" className="iso-stroke-thin" />
+              <line x1="12" y1="14" x2="12" y2="7" className="iso-stroke-thin" />
+              <line x1="8" y1="7" x2="16" y2="7" className="iso-stroke-thin" />
+            </>
+          )}
 
-          {/* Center box arrows */}
-          <g transform={`translate(${shiftCenter53}, 0)`}>
-            {rv.centerType === 'closed' && (
-              <>
-                <line x1="-9" y1="-14" x2="-9" y2="-6" className="iso-stroke-thin" />
-                <line x1="-13" y1="-6" x2="-5" y2="-6" className="iso-stroke-thin" />
-                <line x1="9" y1="-14" x2="9" y2="-6" className="iso-stroke-thin" />
-                <line x1="5" y1="-6" x2="13" y2="-6" className="iso-stroke-thin" />
-
-                <line x1="-11" y1="14" x2="-11" y2="6" className="iso-stroke-thin" />
-                <line x1="-15" y1="6" x2="-7" y2="6" className="iso-stroke-thin" />
-                <line x1="0" y1="14" x2="0" y2="6" className="iso-stroke-thin" />
-                <line x1="-4" y1="6" x2="4" y2="6" className="iso-stroke-thin" />
-                <line x1="11" y1="14" x2="11" y2="6" className="iso-stroke-thin" />
-                <line x1="7" y1="6" x2="15" y2="6" className="iso-stroke-thin" />
-              </>
-            )}
-            {rv.centerType === 'exhaust' && (
-              <>
-                <line x1="0" y1="14" x2="0" y2="6" className="iso-stroke-thin" />
-                <line x1="-4" y1="6" x2="4" y2="6" className="iso-stroke-thin" />
-                <line x1="-10" y1="-13" x2="-10" y2="11" className="iso-stroke-thin" />
-                <polygon points="-10,14 -13,7 -7,7" className="iso-arrow" />
-                <line x1="10" y1="-13" x2="10" y2="11" className="iso-stroke-thin" />
-                <polygon points="10,14 7,7 13,7" className="iso-arrow" />
-              </>
-            )}
-            {rv.centerType === 'pressure' && (
-              <>
-                <line x1="0" y1="14" x2="0" y2="-2" className="iso-stroke-thin" />
-                <line x1="-10" y1="-2" x2="10" y2="-2" className="iso-stroke-thin" />
-                <line x1="-10" y1="-2" x2="-10" y2="-11" className="iso-stroke-thin" />
-                <polygon points="-10,-14 -13,-8 -7,-8" className="iso-arrow" />
-                <line x1="10" y1="-2" x2="10" y2="-11" className="iso-stroke-thin" />
-                <polygon points="10,-14 7,-8 13,-8" className="iso-arrow" />
-                <line x1="-12" y1="14" x2="-12" y2="7" className="iso-stroke-thin" />
-                <line x1="-16" y1="7" x2="-8" y2="7" className="iso-stroke-thin" />
-                <line x1="12" y1="14" x2="12" y2="7" className="iso-stroke-thin" />
-                <line x1="8" y1="7" x2="16" y2="7" className="iso-stroke-thin" />
-              </>
-            )}
-          </g>
-
-          {/* Right box arrows (1->2, 4->5) */}
-          <g transform={`translate(${shiftRight53}, 0)`}>
-            <line x1="38" y1="14" x2="47" y2="-12" className="iso-stroke-thin" />
-            <polygon points="48,-14 43,-9 50,-7" className="iso-arrow" />
-            <line x1="29" y1="-12" x2="44" y2="12" className="iso-stroke-thin" />
-            <polygon points="45,14 45,6 39,10" className="iso-arrow" />
-          </g>
+          <line x1="38" y1="14" x2="47" y2="-12" className="iso-stroke-thin" />
+          <polygon points="48,-14 43,-9 50,-7" className="iso-arrow" />
+          <line x1="29" y1="-12" x2="44" y2="12" className="iso-stroke-thin" />
+          <polygon points="45,14 45,6 39,10" className="iso-arrow" />
         </g>
       )}
 
-      {/* LEFT & RIGHT ACTUATIONS (anchored to valve edges so pilot 12/14 pipes never detach) */}
+      {/* LEFT & RIGHT ACTUATIONS (slide with the spool frame, pilot pipes follow in lockstep) */}
       {renderSideActuation('left', rv.left, -halfW, rv.leftPilotPortId, {
         pressed: runtime?.manualPressed ?? false,
         rollerActive: runtime?.rollerActive ?? false,
@@ -726,6 +703,7 @@ export const DirectionalValveSvg: React.FC<DirectionalValveSvgProps> = ({
         onButtonDown,
         onButtonUp,
       })}
+      </g>
 
       {conflict && (
         <g transform="translate(0, -36)">

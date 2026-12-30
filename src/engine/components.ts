@@ -1,5 +1,5 @@
 import type { CircuitComponent, ComponentConfig, ComponentType, PortDef } from './types';
-import { getActiveValvePorts, isDirectionalValve } from './valveConfig';
+import { getActiveValvePorts, getValveSpoolShiftX, isDirectionalValve } from './valveConfig';
 
 export interface ComponentSpec {
   type: ComponentType;
@@ -658,12 +658,17 @@ export function rotateLocalPoint(
 
 export function getPortWorldPos(
   comp: Pick<CircuitComponent, 'type' | 'config' | 'x' | 'y' | 'rotation' | 'flipX' | 'flipY'>,
-  portId: string
+  portId: string,
+  runtime?: { valvePos: 0 | 1 | 2 }
 ): { x: number; y: number } | null {
   const ports = getComponentPorts(comp);
   const port = ports.find((p) => p.id === portId);
   if (!port) return null;
-  const fx = comp.flipX ? -port.dx : port.dx;
+  const localDx =
+    port.kind === 'pilot' && runtime
+      ? port.dx + getValveSpoolShiftX(comp, runtime)
+      : port.dx;
+  const fx = comp.flipX ? -localDx : localDx;
   const fy = comp.flipY ? -port.dy : port.dy;
   const rot = rotateLocalPoint(fx, fy, comp.rotation ?? 0);
   return { x: comp.x + rot.dx, y: comp.y + rot.dy };
