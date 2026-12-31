@@ -1586,6 +1586,56 @@ input:focus-visible {
   font-weight: 600;
 }
 
+.hmi-floating-bezel {
+  position: fixed;
+  z-index: 90;
+  width: min(740px, 92vw);
+  max-height: 86vh;
+}
+
+.hmi-bezel-top.is-draggable {
+  cursor: move;
+  user-select: none;
+}
+
+.hmi-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hmi-popout-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid #0d9488;
+  background: rgba(13, 148, 136, 0.2);
+  color: #2dd4bf;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hmi-popout-btn:hover {
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.hmi-standalone-page {
+  width: 100vw;
+  height: 100vh;
+  background: #020617;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.hmi-standalone-bezel {
+  width: min(980px, 96vw);
+  height: min(680px, 94vh);
+}
+
 @keyframes pf-flow-fwd {
   from {
     stroke-dashoffset: 14;

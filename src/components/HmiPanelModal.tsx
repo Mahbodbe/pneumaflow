@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDefaultHmiWidgets,
   createDefaultPlcProgram,
@@ -17,6 +17,7 @@ interface HmiPanelModalProps {
   comp: CircuitComponent;
   runtime?: ComponentRuntimeState;
   running: boolean;
+  standalone?: boolean;
   onStartSim: () => void;
   onUpdateConfig: (id: string, patch: { config: Partial<ComponentConfig> }) => void;
   onOpenPlcIde: () => void;
@@ -27,6 +28,7 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
   comp,
   runtime,
   running,
+  standalone = false,
   onStartSim,
   onUpdateConfig,
   onOpenPlcIde,
@@ -35,6 +37,16 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
   // Always open in Stopped / Design-ready state (like WinCC Runtime) until user clicks Start Runtime
   const [hmiRuntime, setHmiRuntime] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({
+    x: Math.max(24, Math.round((window.innerWidth - 760) / 2)),
+    y: Math.max(56, Math.round((window.innerHeight - 480) / 2)),
+  }));
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
 
   const program: PlcProgram = useMemo(
     () => comp.config.plcProgram ?? createDefaultPlcProgram(),
@@ -49,7 +61,7 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
     onUpdateConfig(comp.id, { config: { plcProgram: next } });
   };
 
-  // Clear momentary HMI bits cleanly if HMI Runtime is stopped or modal unmounts
+  // Clear momentary HMI bits cleanly when modal unmounts
   useEffect(() => {
     return () => {
       if (program.hmiBits && Object.keys(program.hmiBits).length > 0) {
@@ -120,6 +132,15 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
     setHmiMemoryBit(addr, !cur);
   };
 
+  const fixWidgetToMemoryBit = (idx: number) => {
+    updateProgram((p) => {
+      const list = p.hmiWidgets ? [...p.hmiWidgets] : createDefaultHmiWidgets();
+      const targetAddr = `%M0.${Math.min(7, idx + 1)}`;
+      list[idx] = { ...list[idx], tag: targetAddr };
+      return { ...p, hmiWidgets: list };
+    });
+  };
+
   const handleToggleRuntime = () => {
     if (!hmiRuntime) {
       setEditMode(false);
@@ -127,11 +148,16 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
       if (!running) onStartSim();
     } else {
       setHmiRuntime(false);
-      // Release all HMI button bits when stopping Runtime
       if (program.hmiBits && Object.keys(program.hmiBits).length > 0) {
         updateProgram((p) => ({ ...p, hmiBits: undefined }));
       }
     }
+  };
+
+  const handlePopOutTab = () => {
+    const url = `${window.location.origin}${window.location.pathname}?hmi=${encodeURIComponent(comp.id)}`;
+    window.open(url, `pneumaflow-hmi-${comp.id}`);
+    onClose();
   };
 
   const addWidget = () => {
@@ -150,311 +176,363 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
 
   const isLive = hmiRuntime && running;
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
+  const panelContent = (
+    <div
+      className={`hmi-bezel ${standalone ? 'hmi-standalone-bezel' : 'hmi-floating-bezel'}`}
+      role="dialog"
+      aria-label="SIMATIC KTP700 Basic HMI"
+      style={standalone ? undefined : { left: pos.x, top: pos.y }}
+    >
       <div
-        className="hmi-bezel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="SIMATIC KTP700 Basic HMI"
-        onClick={(e) => e.stopPropagation()}
+        className={`hmi-bezel-top ${standalone ? '' : 'is-draggable'}`}
+        onPointerDown={(e) => {
+          if (standalone) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          dragRef.current = {
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: pos.x,
+            origY: pos.y,
+          };
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          setPos({
+            x: Math.max(0, Math.min(window.innerWidth - 220, dragRef.current.origX + dx)),
+            y: Math.max(0, Math.min(window.innerHeight - 120, dragRef.current.origY + dy)),
+          });
+        }}
+        onPointerUp={() => {
+          dragRef.current = null;
+        }}
       >
-        <div className="hmi-bezel-top">
-          <span className="hmi-brand">SIMATIC HMI</span>
-          <span className="hmi-model">KTP700 Basic PN • {spec.shortName}</span>
+        <span className="hmi-brand">SIMATIC HMI</span>
+        <span className="hmi-model">
+          KTP700 Basic PN • {spec.shortName}
+          {!standalone && ' (Drag to move)'}
+        </span>
+        <div className="hmi-top-right">
           <span className={`hmi-conn-pill ${isLive ? 'is-online' : ''}`}>
-            {isLive ? '● WINCC RUNTIME LIVE' : '○ RUNTIME STOPPED'}
+            {isLive ? '● WINCC LIVE' : '○ STOPPED'}
           </span>
+          {!standalone && (
+            <button
+              type="button"
+              className="hmi-popout-btn"
+              onClick={handlePopOutTab}
+              title="Open KTP700 HMI in a separate browser tab synced live with this PLC"
+            >
+              ↗ Pop Out Tab
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="hmi-screen">
+        <div className="hmi-screen-bar">
+          <strong>{comp.label} — Operator Control Panel</strong>
+          <div className="hmi-bar-actions">
+            <button
+              type="button"
+              className={`hmi-runtime-btn ${isLive ? 'is-running' : ''}`}
+              onClick={handleToggleRuntime}
+            >
+              {isLive ? '■ Stop Runtime' : '▶ Start Runtime'}
+            </button>
+          </div>
         </div>
 
-        <div className="hmi-screen">
-          <div className="hmi-screen-bar">
-            <strong>{comp.label} — Operator Control Panel</strong>
-            <div className="hmi-bar-actions">
-              <button
-                type="button"
-                className={`hmi-runtime-btn ${isLive ? 'is-running' : ''}`}
-                onClick={handleToggleRuntime}
-              >
-                {isLive ? '■ Stop Runtime' : '▶ Start Runtime'}
-              </button>
-            </div>
+        {!isLive && !editMode && (
+          <div className="hmi-stopped-banner">
+            WinCC Runtime is stopped. Click <strong>▶ Start Runtime</strong> to operate the touchscreen, or <strong>F3 • Edit Screen</strong> to bind buttons to <code>%M</code> memory bits.
           </div>
+        )}
 
-          {!isLive && !editMode && (
-            <div className="hmi-stopped-banner">
-              WinCC Runtime is stopped. Click <strong>▶ Start Runtime</strong> to operate the touchscreen, or <strong>F3 • Edit Screen</strong> to bind buttons to <code>%M</code> memory bits.
-            </div>
-          )}
+        <div className="hmi-grid">
+          {widgets.map((w, idx) => {
+            const bitOn = isLive ? readBit(w.tag) : false;
+            const val = isLive ? readNumeric(w) : (w.min ?? 0);
+            const min = w.min ?? 0;
+            const max = w.max ?? 100;
+            const frac = Math.max(0, Math.min(1, max > min ? (val - min) / (max - min) : 0));
+            const badInputBind =
+              (w.kind === 'button' || w.kind === 'toggle') && isPhysicalInput(w.tag);
 
-          <div className="hmi-grid">
-            {widgets.map((w, idx) => {
-              const bitOn = isLive ? readBit(w.tag) : false;
-              const val = isLive ? readNumeric(w) : (w.min ?? 0);
-              const min = w.min ?? 0;
-              const max = w.max ?? 100;
-              const frac = Math.max(0, Math.min(1, max > min ? (val - min) / (max - min) : 0));
-              const badInputBind =
-                (w.kind === 'button' || w.kind === 'toggle') && isPhysicalInput(w.tag);
-
-              return (
-                <div key={w.id} className="hmi-tile">
-                  {editMode ? (
-                    <div className="hmi-edit-form">
-                      <div className="hmi-edit-row">
-                        <input
-                          value={w.label}
-                          onChange={(e) =>
-                            updateProgram((p) => {
-                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                              list[idx].label = e.target.value;
-                              p.hmiWidgets = list;
-                              return p;
-                            })
-                          }
-                          placeholder="Label"
-                        />
-                        <button
-                          type="button"
-                          className="plc-x-btn"
-                          onClick={() =>
-                            updateProgram((p) => {
-                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                              p.hmiWidgets = list.filter((_, i) => i !== idx);
-                              return p;
-                            })
-                          }
-                        >
-                          ×
-                        </button>
-                      </div>
-                      <div className="hmi-edit-row">
-                        <select
-                          value={w.kind}
-                          onChange={(e) =>
-                            updateProgram((p) => {
-                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                              list[idx].kind = e.target.value as HmiWidgetKind;
-                              p.hmiWidgets = list;
-                              return p;
-                            })
-                          }
-                        >
-                          <option value="button">Momentary Pushbutton</option>
-                          <option value="toggle">Toggle Switch</option>
-                          <option value="lamp">Pilot Lamp</option>
-                          <option value="gauge">Analog Gauge</option>
-                          <option value="bar">Bargraph</option>
-                          <option value="counter">Timer / Counter</option>
-                        </select>
-                        <input
-                          value={w.tag}
-                          onChange={(e) =>
-                            updateProgram((p) => {
-                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                              list[idx].tag = e.target.value;
-                              p.hmiWidgets = list;
-                              return p;
-                            })
-                          }
-                          placeholder="%M0.1 / %Q0.0 / %IW64"
-                        />
-                      </div>
-                      {badInputBind && (
-                        <div className="hmi-warn-note">
-                          Bind buttons to %M bits (not physical %I)!
-                        </div>
-                      )}
-                      {(w.kind === 'gauge' || w.kind === 'bar') && (
-                        <div className="hmi-edit-row">
-                          <input
-                            type="number"
-                            value={w.min ?? 0}
-                            onChange={(e) =>
-                              updateProgram((p) => {
-                                const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                                list[idx].min = Number(e.target.value);
-                                p.hmiWidgets = list;
-                                return p;
-                              })
-                            }
-                            placeholder="Min"
-                          />
-                          <input
-                            type="number"
-                            value={w.max ?? 10}
-                            onChange={(e) =>
-                              updateProgram((p) => {
-                                const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                                list[idx].max = Number(e.target.value);
-                                p.hmiWidgets = list;
-                                return p;
-                              })
-                            }
-                            placeholder="Max"
-                          />
-                          <input
-                            value={w.unit ?? ''}
-                            onChange={(e) =>
-                              updateProgram((p) => {
-                                const list = p.hmiWidgets ?? createDefaultHmiWidgets();
-                                list[idx].unit = e.target.value;
-                                p.hmiWidgets = list;
-                                return p;
-                              })
-                            }
-                            placeholder="Unit"
-                          />
-                        </div>
-                      )}
+            return (
+              <div key={w.id} className="hmi-tile">
+                {editMode ? (
+                  <div className="hmi-edit-form">
+                    <div className="hmi-edit-row">
+                      <input
+                        value={w.label}
+                        onChange={(e) =>
+                          updateProgram((p) => {
+                            const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                            list[idx].label = e.target.value;
+                            p.hmiWidgets = list;
+                            return p;
+                          })
+                        }
+                        placeholder="Label"
+                      />
+                      <button
+                        type="button"
+                        className="plc-x-btn"
+                        onClick={() =>
+                          updateProgram((p) => {
+                            const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                            p.hmiWidgets = list.filter((_, i) => i !== idx);
+                            return p;
+                          })
+                        }
+                      >
+                        ×
+                      </button>
                     </div>
-                  ) : (
-                    <>
-                      <div className="hmi-tile-label">{w.label}</div>
+                    <div className="hmi-edit-row">
+                      <select
+                        value={w.kind}
+                        onChange={(e) =>
+                          updateProgram((p) => {
+                            const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                            list[idx].kind = e.target.value as HmiWidgetKind;
+                            p.hmiWidgets = list;
+                            return p;
+                          })
+                        }
+                      >
+                        <option value="button">Momentary Pushbutton</option>
+                        <option value="toggle">Toggle Switch</option>
+                        <option value="lamp">Pilot Lamp</option>
+                        <option value="gauge">Analog Gauge</option>
+                        <option value="bar">Bargraph</option>
+                        <option value="counter">Timer / Counter</option>
+                      </select>
+                      <input
+                        value={w.tag}
+                        onChange={(e) =>
+                          updateProgram((p) => {
+                            const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                            list[idx].tag = e.target.value;
+                            p.hmiWidgets = list;
+                            return p;
+                          })
+                        }
+                        placeholder="%M0.1 / %Q0.0 / %IW64"
+                      />
+                    </div>
+                    {badInputBind && (
+                      <div className="hmi-warn-note">
+                        Bind buttons to %M bits (not physical %I)!
+                      </div>
+                    )}
+                    {(w.kind === 'gauge' || w.kind === 'bar') && (
+                      <div className="hmi-edit-row">
+                        <input
+                          type="number"
+                          value={w.min ?? 0}
+                          onChange={(e) =>
+                            updateProgram((p) => {
+                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                              list[idx].min = Number(e.target.value);
+                              p.hmiWidgets = list;
+                              return p;
+                            })
+                          }
+                          placeholder="Min"
+                        />
+                        <input
+                          type="number"
+                          value={w.max ?? 10}
+                          onChange={(e) =>
+                            updateProgram((p) => {
+                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                              list[idx].max = Number(e.target.value);
+                              p.hmiWidgets = list;
+                              return p;
+                            })
+                          }
+                          placeholder="Max"
+                        />
+                        <input
+                          value={w.unit ?? ''}
+                          onChange={(e) =>
+                            updateProgram((p) => {
+                              const list = p.hmiWidgets ?? createDefaultHmiWidgets();
+                              list[idx].unit = e.target.value;
+                              p.hmiWidgets = list;
+                              return p;
+                            })
+                          }
+                          placeholder="Unit"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <div className="hmi-tile-label">{w.label}</div>
 
-                      {w.kind === 'button' && (
-                        <button
-                          type="button"
-                          disabled={!isLive || badInputBind}
-                          className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
-                          onPointerDown={(e) => {
-                            if (!isLive || badInputBind) return;
-                            e.currentTarget.setPointerCapture?.(e.pointerId);
-                            setHmiMemoryBit(w.tag, true);
-                          }}
-                          onPointerUp={() => setHmiMemoryBit(w.tag, false)}
-                          onPointerCancel={() => setHmiMemoryBit(w.tag, false)}
-                        >
-                          {badInputBind ? 'USE %M BIT' : bitOn ? 'PRESSED' : 'PUSH'}
-                        </button>
-                      )}
+                    {badInputBind ? (
+                      <button
+                        type="button"
+                        className="hmi-touch-btn is-amber is-on"
+                        onClick={() => fixWidgetToMemoryBit(idx)}
+                        title="HMI buttons write to %M memory bits, not physical %I inputs. Click to rebind automatically!"
+                      >
+                        Fix → %M0.{Math.min(7, idx + 1)}
+                      </button>
+                    ) : (
+                      <>
+                        {w.kind === 'button' && (
+                          <button
+                            type="button"
+                            disabled={!isLive}
+                            className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
+                            onPointerDown={(e) => {
+                              if (!isLive) return;
+                              e.currentTarget.setPointerCapture?.(e.pointerId);
+                              setHmiMemoryBit(w.tag, true);
+                            }}
+                            onPointerUp={() => setHmiMemoryBit(w.tag, false)}
+                            onPointerCancel={() => setHmiMemoryBit(w.tag, false)}
+                          >
+                            {bitOn ? 'PRESSED' : 'PUSH'}
+                          </button>
+                        )}
 
-                      {w.kind === 'toggle' && (
-                        <button
-                          type="button"
-                          disabled={!isLive || badInputBind}
-                          className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
-                          onClick={() => {
-                            if (!isLive || badInputBind) return;
-                            toggleHmiMemoryBit(w.tag);
-                          }}
-                        >
-                          {badInputBind ? 'USE %M BIT' : bitOn ? 'ON' : 'OFF'}
-                        </button>
-                      )}
+                        {w.kind === 'toggle' && (
+                          <button
+                            type="button"
+                            disabled={!isLive}
+                            className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
+                            onClick={() => {
+                              if (!isLive) return;
+                              toggleHmiMemoryBit(w.tag);
+                            }}
+                          >
+                            {bitOn ? 'ON' : 'OFF'}
+                          </button>
+                        )}
+                      </>
+                    )}
 
-                      {w.kind === 'lamp' && (
-                        <div className="hmi-lamp-wrap">
-                          <div
-                            className={`hmi-lamp is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
-                          />
-                          <span className="hmi-lamp-state">{bitOn ? 'ACTIVE' : 'OFF'}</span>
-                        </div>
-                      )}
+                    {w.kind === 'lamp' && (
+                      <div className="hmi-lamp-wrap">
+                        <div
+                          className={`hmi-lamp is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
+                        />
+                        <span className="hmi-lamp-state">{bitOn ? 'ACTIVE' : 'OFF'}</span>
+                      </div>
+                    )}
 
-                      {w.kind === 'gauge' && (() => {
-                        const angle = -135 + frac * 270;
-                        return (
-                          <div className="hmi-gauge-wrap">
-                            <svg viewBox="0 0 100 66" className="hmi-gauge-svg">
-                              <path
-                                d="M 16 54 A 36 36 0 1 1 84 54"
-                                fill="none"
-                                stroke="#334155"
-                                strokeWidth="7"
-                                strokeLinecap="round"
-                              />
-                              <path
-                                d="M 16 54 A 36 36 0 1 1 84 54"
-                                fill="none"
-                                stroke="#0d9488"
-                                strokeWidth="7"
-                                strokeLinecap="round"
-                                strokeDasharray={`${frac * 170} 200`}
-                              />
-                              <g transform={`translate(50, 50) rotate(${angle})`}>
-                                <line x1="0" y1="4" x2="0" y2="-28" stroke="#f8fafc" strokeWidth="2.2" strokeLinecap="round" />
-                                <circle cx="0" cy="0" r="3.5" fill="#f8fafc" />
-                              </g>
-                            </svg>
-                            <div className="hmi-gauge-val">
-                              {val.toFixed(1)} {w.unit ?? ''}
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {w.kind === 'bar' && (
-                        <div className="hmi-bar-wrap">
-                          <div className="hmi-bar-track">
-                            <div
-                              className="hmi-bar-fill"
-                              style={{ width: `${Math.round(frac * 100)}%` }}
+                    {w.kind === 'gauge' && (() => {
+                      const angle = -135 + frac * 270;
+                      return (
+                        <div className="hmi-gauge-wrap">
+                          <svg viewBox="0 0 100 66" className="hmi-gauge-svg">
+                            <path
+                              d="M 16 54 A 36 36 0 1 1 84 54"
+                              fill="none"
+                              stroke="#334155"
+                              strokeWidth="7"
+                              strokeLinecap="round"
                             />
-                          </div>
+                            <path
+                              d="M 16 54 A 36 36 0 1 1 84 54"
+                              fill="none"
+                              stroke="#0d9488"
+                              strokeWidth="7"
+                              strokeLinecap="round"
+                              strokeDasharray={`${frac * 170} 200`}
+                            />
+                            <g transform={`translate(50, 50) rotate(${angle})`}>
+                              <line x1="0" y1="4" x2="0" y2="-28" stroke="#f8fafc" strokeWidth="2.2" strokeLinecap="round" />
+                              <circle cx="0" cy="0" r="3.5" fill="#f8fafc" />
+                            </g>
+                          </svg>
                           <div className="hmi-gauge-val">
                             {val.toFixed(1)} {w.unit ?? ''}
                           </div>
                         </div>
-                      )}
+                      );
+                    })()}
 
-                      {w.kind === 'counter' && (() => {
-                        const t = plcRt?.timers?.[w.tag];
-                        const c = plcRt?.counters?.[w.tag];
-                        return (
-                          <div className="hmi-counter-readout">
-                            {t
-                              ? `${t.et.toFixed(1)} / ${t.pt.toFixed(1)}s`
-                              : c
-                                ? `${c.cv} / ${c.pv}`
-                                : '0'}
-                          </div>
-                        );
-                      })()}
-
-                      <div className="hmi-tile-tag">
-                        {w.tag} ({resolveAddr(w.tag)})
+                    {w.kind === 'bar' && (
+                      <div className="hmi-bar-wrap">
+                        <div className="hmi-bar-track">
+                          <div
+                            className="hmi-bar-fill"
+                            style={{ width: `${Math.round(frac * 100)}%` }}
+                          />
+                        </div>
+                        <div className="hmi-gauge-val">
+                          {val.toFixed(1)} {w.unit ?? ''}
+                        </div>
                       </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+                    )}
 
-            {editMode && (
-              <button type="button" className="hmi-add-tile" onClick={addWidget}>
-                + Add Widget
-              </button>
-            )}
-          </div>
-        </div>
+                    {w.kind === 'counter' && (() => {
+                      const t = plcRt?.timers?.[w.tag];
+                      const c = plcRt?.counters?.[w.tag];
+                      return (
+                        <div className="hmi-counter-readout">
+                          {t
+                            ? `${t.et.toFixed(1)} / ${t.pt.toFixed(1)}s`
+                            : c
+                              ? `${c.cv} / ${c.pv}`
+                              : '0'}
+                        </div>
+                      );
+                    })()}
 
-        <div className="hmi-fkeys">
-          <button type="button" className="hmi-fkey" onClick={onOpenPlcIde}>
-            F1 • TIA IDE
-          </button>
-          <button
-            type="button"
-            className={`hmi-fkey ${isLive ? 'is-active' : ''}`}
-            onClick={handleToggleRuntime}
-          >
-            F2 • {isLive ? 'Stop Runtime' : 'Start Runtime'}
-          </button>
-          <button
-            type="button"
-            className={`hmi-fkey ${editMode ? 'is-active' : ''}`}
-            onClick={() => {
-              if (!editMode) setHmiRuntime(false);
-              setEditMode((m) => !m);
-            }}
-          >
-            F3 • {editMode ? 'Done Edit' : 'Edit Screen'}
-          </button>
-          <button type="button" className="hmi-fkey" onClick={onClose}>
-            F4 • Close HMI
-          </button>
+                    <div className="hmi-tile-tag">
+                      {w.tag} ({resolveAddr(w.tag)})
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {editMode && (
+            <button type="button" className="hmi-add-tile" onClick={addWidget}>
+              + Add Widget
+            </button>
+          )}
         </div>
+      </div>
+
+      <div className="hmi-fkeys">
+        <button type="button" className="hmi-fkey" onClick={onOpenPlcIde}>
+          F1 • {standalone ? 'Main Tab' : 'TIA IDE'}
+        </button>
+        <button
+          type="button"
+          className={`hmi-fkey ${isLive ? 'is-active' : ''}`}
+          onClick={handleToggleRuntime}
+        >
+          F2 • {isLive ? 'Stop Runtime' : 'Start Runtime'}
+        </button>
+        <button
+          type="button"
+          className={`hmi-fkey ${editMode ? 'is-active' : ''}`}
+          onClick={() => {
+            if (!editMode) setHmiRuntime(false);
+            setEditMode((m) => !m);
+          }}
+        >
+          F3 • {editMode ? 'Done Edit' : 'Edit Screen'}
+        </button>
+        <button type="button" className="hmi-fkey" onClick={onClose}>
+          F4 • Close HMI
+        </button>
       </div>
     </div>
   );
+
+  return panelContent;
 };

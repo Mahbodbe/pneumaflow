@@ -9,6 +9,11 @@ import { Inspector } from './components/Inspector';
 import { IsoSymbol, type PortHoverInfo } from './components/IsoSymbol';
 import { PlcIdeModal } from './components/PlcIdeModal';
 import { ProjectsModal } from './components/ProjectsModal';
+import {
+  HMI_CHANNEL_NAME,
+  StandaloneHmiTab,
+  type HmiChannelMessage,
+} from './components/StandaloneHmiTab';
 import { StepDiagram } from './components/StepDiagram';
 import { ValveConfiguratorModal } from './components/ValveConfiguratorModal';
 import {
@@ -89,6 +94,18 @@ function snap(v: number): number {
 }
 
 export const App: React.FC = () => {
+  const standaloneHmiId = useMemo(
+    () => new URLSearchParams(window.location.search).get('hmi'),
+    []
+  );
+  if (standaloneHmiId !== null) {
+    return <StandaloneHmiTab compId={standaloneHmiId} />;
+  }
+
+  return <PneumaFlowWorkspace />;
+};
+
+const PneumaFlowWorkspace: React.FC = () => {
   const [circuit, setCircuit] = useState<Circuit>(() => {
     const shared = decodeCircuitFromHash(window.location.hash);
     if (shared) return shared;
@@ -198,6 +215,60 @@ export const App: React.FC = () => {
   const simSpeedRef = useRef(simSpeed);
   simSpeedRef.current = simSpeed;
   const prevValvePosRef = useRef<Record<string, number>>({});
+  const hmiChannelRef = useRef<BroadcastChannel | null>(null);
+  const simStateRef = useRef(simState);
+  simStateRef.current = simState;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+
+  // BroadcastChannel bridge so a popped-out KTP700 HMI Chrome tab syncs live with this PLC!
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(HMI_CHANNEL_NAME);
+    hmiChannelRef.current = ch;
+
+    const sendPlcState = (targetId?: string) => {
+      const plcs = circuitRef.current.components.filter((c) => c.type === 'plc-s7-1200');
+      const target =
+        (targetId ? plcs.find((p) => p.id === targetId) : plcs[0]) ?? plcs[0];
+      if (!target) return;
+      ch.postMessage({
+        type: 'plc-state',
+        compId: target.id,
+        comp: target,
+        runtime: simStateRef.current.compStates[target.id],
+        running: runningRef.current,
+      } satisfies HmiChannelMessage);
+    };
+
+    ch.onmessage = (ev: MessageEvent<HmiChannelMessage>) => {
+      const msg = ev.data;
+      if (msg?.type === 'hmi-hello') {
+        sendPlcState(msg.compId);
+      } else if (msg?.type === 'hmi-start-sim') {
+        setRunning(true);
+      } else if (msg?.type === 'hmi-update-config') {
+        setCircuit((c) => ({
+          ...c,
+          components: c.components.map((comp) =>
+            comp.id === msg.compId
+              ? { ...comp, config: { ...comp.config, ...msg.patch.config } }
+              : comp
+          ),
+        }));
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      sendPlcState();
+    }, 90);
+
+    return () => {
+      window.clearInterval(interval);
+      ch.close();
+      hmiChannelRef.current = null;
+    };
+  }, []);
 
   // Web Audio synthesizer: buzzer tone + pneumatic exhaust hiss on valve switching
   useEffect(() => {
