@@ -34,6 +34,8 @@ export type ComponentType =
   | 'elec-lamp'
   | 'elec-buzzer'
   | 'elec-pressure-switch'
+  | 'elec-analog-pressure'
+  | 'elec-analog-position'
   | 'elec-voltmeter'
   | 'elec-ammeter'
   | 'logic-gate'
@@ -54,12 +56,26 @@ export type RotationDeg = 0 | 90 | 180 | 270;
 export type FaultKind = 'none' | 'leak' | 'stuck' | 'blocked-exhaust' | 'open-coil';
 
 export type PlcLanguage = 'LAD' | 'SCL';
-export type PlcContactKind = 'NO' | 'NC' | 'P_TRIG';
+export type PlcModelId = 'logo-8' | 's7-1212c' | 's7-1214c' | 's7-1511c';
+export type PlcContactKind = 'NO' | 'NC' | 'P_TRIG' | 'CMP_GT' | 'CMP_GE' | 'CMP_LT' | 'CMP_LE';
 export type PlcCoilKind = 'OUT' | 'SET' | 'RESET' | 'TON' | 'TOF' | 'CTU';
+
+export type HmiWidgetKind = 'button' | 'toggle' | 'lamp' | 'gauge' | 'bar' | 'counter';
+
+export interface HmiWidget {
+  id: string;
+  kind: HmiWidgetKind;
+  label: string;
+  tag: string; // e.g. 'Start', '%M0.0', '%Q0.0', '%IW64', 'T1', 'C1'
+  color?: 'green' | 'red' | 'amber' | 'blue';
+  min?: number;
+  max?: number;
+  unit?: string;
+}
 
 export interface PlcTag {
   name: string;
-  address: string; // e.g. '%I0.0', '%Q0.0', '%M0.0'
+  address: string; // e.g. '%I0.0', '%Q0.0', '%M0.0', '%IW64'
   comment?: string;
 }
 
@@ -67,6 +83,7 @@ export interface PlcLadderElement {
   id: string;
   kind: PlcContactKind;
   operand: string; // tag name or direct address
+  compareValue?: number; // threshold for CMP_GT / CMP_GE / CMP_LT / CMP_LE
 }
 
 export interface PlcLadderNetwork {
@@ -80,16 +97,23 @@ export interface PlcLadderNetwork {
 }
 
 export interface PlcProgram {
+  model?: PlcModelId;
   language: PlcLanguage;
   tags: PlcTag[];
   networks: PlcLadderNetwork[];
   sclCode: string;
+  /** PLCSIM-style forced bits (%I0.0, %M0.0, etc.) & HMI button overrides */
+  forcedBits?: Record<string, boolean>;
+  /** Configured Siemens KTP700 Touch HMI screen widgets */
+  hmiWidgets?: HmiWidget[];
 }
 
 export interface PlcRuntimeState {
   inputs: Record<string, boolean>;
   outputs: Record<string, boolean>;
   memory: Record<string, boolean>;
+  analogInputs: Record<string, number>; // '%IW64', '%IW66' (0..27648)
+  reals: Record<string, number>; // SCL numeric variables (e.g. from SCALE_X)
   timers: Record<string, { q: boolean; et: number; pt: number }>;
   counters: Record<string, { q: boolean; cv: number; pv: number; cuPrev: boolean }>;
   edges: Record<string, boolean>;
@@ -250,6 +274,8 @@ export interface ComponentRuntimeState {
   tankPressure?: number;
   voltage?: number;
   currentMa?: number;
+  analogRaw?: number; // 0..27648 (Siemens S7 analog integer)
+  analogEng?: number; // Engineering value (bar or %)
   // Embedded S7-1200 PLC runtime state
   plcRuntime?: PlcRuntimeState;
 }

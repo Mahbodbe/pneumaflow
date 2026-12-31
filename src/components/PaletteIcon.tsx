@@ -418,6 +418,23 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
           <circle cx="28" cy="17" r="1.2" fill="#16a34a" />
         </g>
       )}
+
+      {type === 'elec-analog-pressure' && (
+        <g>
+          <rect x="6" y="4" width="20" height="14" rx="2" className="iso-box" />
+          <text x="16" y="13.5" textAnchor="middle" className="palette-glyph">PT</text>
+          <line x1="16" y1="18" x2="16" y2="23" className="iso-stroke-thin" />
+          <line x1="26" y1="11" x2="32" y2="11" className="iso-stroke-thin" />
+        </g>
+      )}
+
+      {type === 'elec-analog-position' && (
+        <g>
+          <rect x="5" y="5" width="21" height="14" rx="2" className="iso-box" />
+          <text x="15.5" y="14.5" textAnchor="middle" className="palette-glyph">x%</text>
+          <line x1="26" y1="12" x2="32" y2="12" className="iso-stroke-thin" />
+        </g>
+      )}
     </svg>
   );
 };

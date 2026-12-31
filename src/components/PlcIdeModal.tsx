@@ -2,9 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   createDefaultPlcProgram,
   exportPlcTagsCsv,
+  getPlcModelSpec,
   ladderToScl,
+  PLC_ANALOG_ADDRS,
   PLC_INPUT_ADDRS,
   PLC_MEMORY_ADDRS,
+  PLC_MODELS,
   PLC_OUTPUT_ADDRS,
 } from '../engine/plcEngine';
 import type {
@@ -15,6 +18,7 @@ import type {
   PlcContactKind,
   PlcLadderNetwork,
   PlcLanguage,
+  PlcModelId,
   PlcProgram,
 } from '../engine/types';
 
@@ -23,16 +27,23 @@ interface PlcIdeModalProps {
   runtime?: ComponentRuntimeState;
   running: boolean;
   onUpdateConfig: (id: string, patch: { config: Partial<ComponentConfig> }) => void;
+  onOpenHmi?: () => void;
   onClose: () => void;
 }
 
-const ALL_ADDRS = [...PLC_INPUT_ADDRS, ...PLC_OUTPUT_ADDRS, ...PLC_MEMORY_ADDRS];
+const ALL_ADDRS = [
+  ...PLC_INPUT_ADDRS,
+  ...PLC_OUTPUT_ADDRS,
+  ...PLC_MEMORY_ADDRS,
+  ...PLC_ANALOG_ADDRS,
+];
 
 export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
   comp,
   runtime,
   running,
   onUpdateConfig,
+  onOpenHmi,
   onClose,
 }) => {
   const program: PlcProgram = useMemo(
@@ -40,12 +51,24 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
     [comp.config.plcProgram]
   );
 
-  const [tab, setTab] = useState<'lad' | 'scl' | 'tags'>(
+  const [tab, setTab] = useState<'lad' | 'scl' | 'tags' | 'force'>(
     program.language === 'SCL' ? 'scl' : 'lad'
   );
   const [copiedScl, setCopiedScl] = useState(false);
 
   const plcRt = runtime?.plcRuntime;
+  const modelSpec = getPlcModelSpec(program.model);
+  const forcedBits = program.forcedBits ?? {};
+  const forceCount = Object.keys(forcedBits).length;
+
+  const setForceBit = (addr: string, val: boolean | undefined) => {
+    updateProgram((p) => {
+      const next = { ...(p.forcedBits ?? {}) };
+      if (val === undefined) delete next[addr];
+      else next[addr] = val;
+      return { ...p, forcedBits: Object.keys(next).length > 0 ? next : undefined };
+    });
+  };
 
   const updateProgram = (updater: (p: PlcProgram) => PlcProgram) => {
     const next = updater(structuredClone(program));
@@ -137,14 +160,34 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
             <div>
               <h3>{comp.label} — Main [OB1]</h3>
               <p className="modal-sub">
-                SIMATIC S7-1200 CPU 1214C •{' '}
+                <select
+                  aria-label="PLC CPU Model"
+                  className="plc-model-select"
+                  disabled={running}
+                  value={modelSpec.id}
+                  onChange={(e) =>
+                    updateProgram((p) => ({ ...p, model: e.target.value as PlcModelId }))
+                  }
+                >
+                  {Object.values(PLC_MODELS).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>{' '}
+                •{' '}
                 <span className={`plc-online-pill ${running ? 'is-online' : ''}`}>
-                  {running ? '● ONLINE • RUN (Live Monitoring)' : '○ OFFLINE (Paused)'}
+                  {running ? '● ONLINE • RUN' : '○ OFFLINE'}
                 </span>
               </p>
             </div>
           </div>
           <div className="plc-header-actions">
+            {onOpenHmi && (
+              <button type="button" className="btn btn-plc" onClick={onOpenHmi}>
+                KTP700 HMI
+              </button>
+            )}
             <div className="plc-lang-switch" title="Active PLC execution language">
               <button
                 type="button"
@@ -196,6 +239,13 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
             onClick={() => setTab('tags')}
           >
             PLC Tags ({program.tags.length})
+          </button>
+          <button
+            type="button"
+            className={`plc-tab ${tab === 'force' ? 'is-active' : ''}`}
+            onClick={() => setTab('force')}
+          >
+            Watch &amp; Force Table {forceCount > 0 ? `(${forceCount}F)` : ''}
           </button>
         </div>
 
@@ -329,7 +379,27 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
                                         <option value="NO">─┤ ├─</option>
                                         <option value="NC">─┤/├─</option>
                                         <option value="P_TRIG">─┤P├─</option>
+                                        <option value="CMP_GT">[ &gt; ]</option>
+                                        <option value="CMP_GE">[ &gt;= ]</option>
+                                        <option value="CMP_LT">[ &lt; ]</option>
+                                        <option value="CMP_LE">[ &lt;= ]</option>
                                       </select>
+                                      {el.kind.startsWith('CMP_') && (
+                                        <input
+                                          type="number"
+                                          className="plc-cmp-val"
+                                          value={el.compareValue ?? 13824}
+                                          onChange={(e) =>
+                                            updateProgram((p) => {
+                                              p.networks[netIdx].branches[bIdx][
+                                                eIdx
+                                              ].compareValue = Number(e.target.value);
+                                              return p;
+                                            })
+                                          }
+                                          title="Comparison threshold (0–27648 for %IW)"
+                                        />
+                                      )}
                                       <button
                                         type="button"
                                         className="plc-x-btn"
@@ -536,8 +606,8 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
                 />
                 <div className="inspector-hint">
                   Supports: <code>"Tag" := expr;</code>, <code>IF ... THEN ... ELSIF ... ELSE ... END_IF;</code>,{' '}
-                  <code>AND / OR / XOR / NOT</code>, <code>TON("T1", IN := ..., PT := T#1.5s);</code>,{' '}
-                  <code>CTU("C1", CU := ..., R := ..., PV := 3);</code>, and <code>"T1".Q</code>.
+                  <code>NORM_X(0.0, %IW64, 27648.0)</code>, <code>SCALE_X(0.0, norm, 10.0)</code>,{' '}
+                  <code>&gt;, &gt;=, &lt;, &lt;=</code>, <code>TON(...)</code>, <code>CTU(...)</code>.
                 </div>
               </div>
 
@@ -684,6 +754,105 @@ export const PlcIdeModal: React.FC<PlcIdeModalProps> = ({
               >
                 + Add PLC Tag
               </button>
+            </div>
+          )}
+
+          {tab === 'force' && (
+            <div className="plc-tags-wrap">
+              <div className="plc-scl-toolbar">
+                <span>PLCSIM Watch &amp; Force Table — Override %I / %Q / %M live during simulation</span>
+                {forceCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-danger plc-mini-btn"
+                    onClick={() => updateProgram((p) => ({ ...p, forcedBits: undefined }))}
+                  >
+                    Unforce All ({forceCount})
+                  </button>
+                )}
+              </div>
+
+              {modelSpec.analogs.length > 0 && (
+                <div className="plc-analog-bar">
+                  {modelSpec.analogs.map((iw) => {
+                    const raw = plcRt?.analogInputs?.[iw] ?? 0;
+                    const volts = (raw / 27648) * 10;
+                    const pct = (raw / 27648) * 100;
+                    return (
+                      <div key={iw} className="plc-analog-card">
+                        <strong>{iw}</strong>
+                        <span>Raw: <code>{raw}</code> / 27648</span>
+                        <span><code>{volts.toFixed(2)} V</code> ({pct.toFixed(0)}%)</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <table className="bom-table">
+                <thead>
+                  <tr>
+                    <th>Address</th>
+                    <th>Tag</th>
+                    <th>Live</th>
+                    <th>Force Status</th>
+                    <th>Force Controls</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...modelSpec.inputs, ...modelSpec.outputs, ...PLC_MEMORY_ADDRS.slice(0, 8)].map(
+                    (addr) => {
+                      const tag = program.tags.find((t) => t.address === addr);
+                      const live = evalContactLive(addr);
+                      const fVal = forcedBits[addr];
+                      return (
+                        <tr key={addr}>
+                          <td><code>{addr}</code></td>
+                          <td>{tag?.name ?? '—'}</td>
+                          <td>
+                            <span className={`plc-led ${live ? 'is-on' : ''}`} />{' '}
+                            {live ? '1 (TRUE)' : '0 (FALSE)'}
+                          </td>
+                          <td>
+                            {fVal === undefined ? (
+                              <span className="inspector-hint">Normal</span>
+                            ) : (
+                              <strong style={{ color: '#d97706' }}>
+                                FORCED {fVal ? '1' : '0'}
+                              </strong>
+                            )}
+                          </td>
+                          <td className="plc-force-btns">
+                            <button
+                              type="button"
+                              className={`btn plc-mini-btn ${fVal === true ? 'btn-active' : ''}`}
+                              onClick={() => setForceBit(addr, true)}
+                            >
+                              F:1
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn plc-mini-btn ${fVal === false ? 'btn-active' : ''}`}
+                              onClick={() => setForceBit(addr, false)}
+                            >
+                              F:0
+                            </button>
+                            {fVal !== undefined && (
+                              <button
+                                type="button"
+                                className="btn plc-mini-btn"
+                                onClick={() => setForceBit(addr, undefined)}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    }
+                  )}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

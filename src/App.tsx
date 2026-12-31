@@ -4,6 +4,7 @@ import { ChallengesModal } from './components/ChallengesModal';
 import { ComponentPalette } from './components/ComponentPalette';
 import { CylinderConfiguratorModal } from './components/CylinderConfiguratorModal';
 import { DiagnosticsBomModal } from './components/DiagnosticsBomModal';
+import { HmiPanelModal } from './components/HmiPanelModal';
 import { Inspector } from './components/Inspector';
 import { IsoSymbol, type PortHoverInfo } from './components/IsoSymbol';
 import { PlcIdeModal } from './components/PlcIdeModal';
@@ -130,6 +131,7 @@ export const App: React.FC = () => {
   }, []);
   const [selectedConnId, setSelectedConnId] = useState<string | null>(null);
   const [configuringCompId, setConfiguringCompId] = useState<string | null>(null);
+  const [hmiCompId, setHmiCompId] = useState<string | null>(null);
   const [wiringFrom, setWiringFrom] = useState<{
     compId: string;
     portId: string;
@@ -1078,6 +1080,11 @@ export const App: React.FC = () => {
     [circuit.components, configuringCompId]
   );
 
+  const hmiComp = useMemo(
+    () => circuit.components.find((c) => c.id === hmiCompId) ?? null,
+    [circuit.components, hmiCompId]
+  );
+
   const cylinderLabels = useMemo(
     () =>
       circuit.components
@@ -1494,17 +1501,27 @@ export const App: React.FC = () => {
             const firstPlc = circuit.components.find((c) => c.type === 'plc-s7-1200');
             if (!firstPlc) return null;
             return (
-              <button
-                type="button"
-                className="btn btn-plc"
-                onClick={() => {
-                  setSelectedCompId(firstPlc.id);
-                  setConfiguringCompId(firstPlc.id);
-                }}
-                title="Open embedded TIA Portal PLC IDE (LAD / SCL + Live Online Monitoring)"
-              >
-                TIA PLC
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-plc"
+                  onClick={() => {
+                    setSelectedCompId(firstPlc.id);
+                    setConfiguringCompId(firstPlc.id);
+                  }}
+                  title="Open embedded TIA Portal PLC IDE (LAD / SCL + Live Online Monitoring)"
+                >
+                  TIA PLC
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-plc"
+                  onClick={() => setHmiCompId(firstPlc.id)}
+                  title="Open SIMATIC KTP700 Touch HMI Panel"
+                >
+                  HMI
+                </button>
+              </>
             );
           })()}
           {activeFaultCount > 0 && (
@@ -2057,7 +2074,27 @@ export const App: React.FC = () => {
           runtime={simState.compStates[configuringComp.id]}
           running={running}
           onUpdateConfig={(id, patch) => handleUpdateComponent(id, patch)}
+          onOpenHmi={() => {
+            const id = configuringComp.id;
+            setConfiguringCompId(null);
+            setHmiCompId(id);
+          }}
           onClose={() => setConfiguringCompId(null)}
+        />
+      )}
+
+      {hmiComp && hmiComp.type === 'plc-s7-1200' && (
+        <HmiPanelModal
+          comp={hmiComp}
+          runtime={simState.compStates[hmiComp.id]}
+          running={running}
+          onUpdateConfig={(id, patch) => handleUpdateComponent(id, patch)}
+          onOpenPlcIde={() => {
+            const id = hmiComp.id;
+            setHmiCompId(null);
+            setConfiguringCompId(id);
+          }}
+          onClose={() => setHmiCompId(null)}
         />
       )}
     </div>

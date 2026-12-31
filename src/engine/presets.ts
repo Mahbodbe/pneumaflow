@@ -1320,4 +1320,87 @@ END_IF;
       { id: 'se18', fromComp: 'solY4', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
     ],
   },
+  {
+    id: 'plc-s7-analog-hmi',
+    name: '15. PLC S7-1200 + Analog AI + KTP700 HMI',
+    description:
+      'SIMATIC S7-1200 CPU 1214C reading live Analog Pressure (%IW64, 0–10 bar) & Cylinder Position (%IW66, 0–100%) with NORM_X / SCALE_X in SCL. Click "HMI" in the topbar to control via the SIMATIC KTP700 Touchscreen!',
+    components: [
+      { id: 'src', type: 'air-source', label: '6 bar', x: 130, y: 380, config: { supplyBar: 6 } },
+      {
+        id: 'v52',
+        type: 'valve-52',
+        label: '5/2 Y1',
+        x: 130,
+        y: 260,
+        config: {
+          valveBody: '5/2',
+          leftActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y1' },
+          rightActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'none', springReturn: true },
+        },
+      },
+      { id: 'cylA', type: 'cylinder-da', label: 'Cyl A', x: 130, y: 120, config: { strokeLabel: 'A', limitStart: 'a0', limitEnd: 'a1' } },
+      { id: 'pt1', type: 'elec-analog-pressure', label: 'PT1', x: 280, y: 190, config: {} },
+      { id: 'pos1', type: 'elec-analog-position', label: 'PosA', x: 280, y: 110, config: { linkTag: 'A' } },
+      { id: 'p24', type: 'elec-24v', label: '+24V', x: 460, y: 40, config: {} },
+      { id: 'swStart', type: 'elec-switch', label: 'Start', x: 430, y: 120, config: { contactType: 'NO', detent: true } },
+      {
+        id: 'plcA',
+        type: 'plc-s7-1200',
+        label: 'CPU 1214C',
+        x: 500,
+        y: 260,
+        config: {
+          plcProgram: {
+            model: 's7-1214c',
+            language: 'SCL',
+            tags: [
+              { name: 'Start', address: '%I0.0', comment: 'Start / Extend Command' },
+              { name: 'Y1', address: '%Q0.0', comment: 'Extend Solenoid Y1' },
+              { name: 'P_OK_Lamp', address: '%Q0.1', comment: 'Pressure >= 4.0 bar' },
+              { name: 'P_Raw', address: '%IW64', comment: 'Pressure Transmitter (0-27648)' },
+              { name: 'Pos_Raw', address: '%IW66', comment: 'Linear Position (0-27648)' },
+            ],
+            networks: [],
+            sclCode: `// SIMATIC S7-1200 — Analog Scaling (NORM_X + SCALE_X)
+"P_Norm" := NORM_X(0.0, %IW64, 27648.0);
+"P_Bar"  := SCALE_X(0.0, "P_Norm", 10.0);
+
+"X_Norm" := NORM_X(0.0, %IW66, 27648.0);
+"X_Pct"  := SCALE_X(0.0, "X_Norm", 100.0);
+
+// Extend cylinder from Hardware Start or KTP700 HMI
+"Y1" := "Start";
+
+// Light Pressure-OK lamp when Chamber A >= 4.0 bar
+"P_OK_Lamp" := "P_Bar" >= 4.0;`,
+            hmiWidgets: [
+              { id: 'w1', kind: 'toggle', label: 'Extend Cyl A', tag: 'Start', color: 'green' },
+              { id: 'w2', kind: 'lamp', label: 'Solenoid Y1', tag: 'Y1', color: 'blue' },
+              { id: 'w3', kind: 'lamp', label: 'Pressure ≥ 4 bar', tag: 'P_OK_Lamp', color: 'green' },
+              { id: 'w4', kind: 'gauge', label: 'Chamber A Pressure', tag: '%IW64', min: 0, max: 10, unit: 'bar' },
+              { id: 'w5', kind: 'bar', label: 'Cylinder A Stroke', tag: '%IW66', min: 0, max: 100, unit: '%' },
+            ],
+          },
+        },
+      },
+      { id: 'solY1', type: 'elec-solenoid', label: 'Y1', x: 430, y: 390, config: { coilTag: 'Y1' } },
+      { id: 'lampOK', type: 'elec-lamp', label: 'P_OK', x: 510, y: 390, config: { lampColor: 'green' } },
+      { id: 'p0', type: 'elec-0v', label: '0V', x: 470, y: 470, config: {} },
+    ],
+    connections: [
+      { id: 'ap1', fromComp: 'src', fromPort: '1', toComp: 'v52', toPort: '1' },
+      { id: 'ap2', fromComp: 'v52', fromPort: '4', toComp: 'cylA', toPort: 'A' },
+      { id: 'ap3', fromComp: 'v52', fromPort: '2', toComp: 'cylA', toPort: 'B' },
+      { id: 'ap4', fromComp: 'v52', fromPort: '4', toComp: 'pt1', toPort: '1' },
+      { id: 'ae1', fromComp: 'p24', fromPort: 'out', toComp: 'swStart', toPort: 'top' },
+      { id: 'ae2', fromComp: 'swStart', fromPort: 'bot', toComp: 'plcA', toPort: 'I0.0' },
+      { id: 'ae3', fromComp: 'pt1', fromPort: 'AO', toComp: 'plcA', toPort: 'AI0' },
+      { id: 'ae4', fromComp: 'pos1', fromPort: 'AO', toComp: 'plcA', toPort: 'AI1' },
+      { id: 'ae5', fromComp: 'plcA', fromPort: 'Q0.0', toComp: 'solY1', toPort: 'A1' },
+      { id: 'ae6', fromComp: 'plcA', fromPort: 'Q0.1', toComp: 'lampOK', toPort: 'X1' },
+      { id: 'ae7', fromComp: 'solY1', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'ae8', fromComp: 'lampOK', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+    ],
+  },
 ];

@@ -1,5 +1,6 @@
 import React from 'react';
 import { COMPONENT_SPECS, getComponentPorts, portKey } from '../engine/components';
+import { getPlcModelSpec } from '../engine/plcEngine';
 import type { CircuitComponent, ComponentRuntimeState } from '../engine/types';
 import {
   getValveSpoolShiftX,
@@ -1199,65 +1200,126 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
-      {/* SIMATIC S7-1200 PLC MODULE (TIA PORTAL LAD / SCL) */}
+      {/* SIMATIC PLC MODULE (LOGO! 8 / S7-1200 / S7-1500 — TIA PORTAL) */}
       {comp.type === 'plc-s7-1200' && (() => {
         const plcRt = runtime?.plcRuntime;
-        const lang = comp.config.plcProgram?.language ?? 'LAD';
-        const inputs = ['I0.0', 'I0.1', 'I0.2', 'I0.3', 'I0.4', 'I0.5', 'I0.6', 'I0.7'];
-        const outputs = ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3', 'Q0.4', 'Q0.5', 'Q0.6', 'Q0.7'];
+        const prog = comp.config.plcProgram;
+        const lang = prog?.language ?? 'LAD';
+        const spec = getPlcModelSpec(prog?.model);
+        const hw = spec.width / 2;
+        const hh = spec.height / 2;
+        const isWide = spec.id === 's7-1511c';
+        const pitch = isWide ? 18 : 20;
+        const startX = isWide ? -100 : -70;
+        const hasForce = Boolean(prog?.forcedBits && Object.keys(prog.forcedBits).length > 0);
         return (
           <g>
             {/* Outer chassis */}
-            <rect x="-94" y="-52" width="188" height="104" rx="5" className="iso-box plc-chassis" />
+            <rect x={-hw + 4} y={-hh + 4} width={spec.width - 8} height={spec.height - 8} rx="5" className="iso-box plc-chassis" />
             {/* Top & bottom terminal strips */}
-            <rect x="-88" y="-48" width="176" height="19" rx="2" className="plc-strip" />
-            <rect x="-88" y="29" width="176" height="19" rx="2" className="plc-strip" />
+            <rect x={-hw + 10} y={-hh + 8} width={spec.width - 20} height="19" rx="2" className="plc-strip" />
+            <rect x={-hw + 10} y={hh - 27} width={spec.width - 20} height="19" rx="2" className="plc-strip" />
 
             {/* Input terminals + live green LEDs */}
-            {inputs.map((id, i) => {
-              const x = -70 + i * 20;
-              const on = Boolean(plcRt?.inputs[`%${id}`]);
+            {spec.inputs.map((addr, i) => {
+              const x = startX + i * pitch;
+              const on = Boolean(plcRt?.inputs[addr]);
+              const lbl = addr.slice(2);
               return (
-                <g key={id}>
-                  <line x1={x} y1="-56" x2={x} y2="-48" className="iso-stroke" />
-                  <circle cx={x} cy="-41" r="2.8" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
-                  <text x={x} y="-32" textAnchor="middle" className="plc-pin-text">
-                    {`.${i}`}
+                <g key={addr}>
+                  <line x1={x} y1={-hh} x2={x} y2={-hh + 8} className="iso-stroke" />
+                  <circle cx={x} cy={-hh + 15} r="2.7" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
+                  <text x={x} y={-hh + 24} textAnchor="middle" className="plc-pin-text">
+                    {isWide ? lbl : `.${i}`}
                   </text>
                 </g>
               );
             })}
 
             {/* Center CPU faceplate */}
-            <text x="-84" y="-12" className="plc-brand-svg">SIEMENS</text>
-            <text x="-84" y="1" className="plc-model-svg">SIMATIC S7-1200</text>
-            <text x="-84" y="14" className="iso-port-num">
-              {comp.label} • {lang}
+            <text x={-hw + 14} y="-12" className="plc-brand-svg">{spec.brand}</text>
+            <text x={-hw + 14} y="1" className="plc-model-svg">{spec.shortName}</text>
+            <text x={-hw + 14} y="14" className="iso-port-num">
+              {comp.label} • {lang}{hasForce ? ' • FORCE' : ''}
             </text>
             {/* RUN/STOP LED */}
-            <circle cx="54" cy="-14" r="3.2" className={`plc-svg-led ${running ? 'is-on' : ''}`} />
-            <text x="60" y="-11" className="plc-pin-text">{running ? 'RUN' : 'STOP'}</text>
-            {/* Double-click hint neatly on middle-right */}
-            <text x="84" y="1" textAnchor="end" className="plc-pin-text">
+            <circle cx={hw - 50} cy="-14" r="3.2" className={`plc-svg-led ${running ? 'is-on' : ''}`} />
+            <text x={hw - 44} y="-11" className="plc-pin-text">{running ? 'RUN' : 'STOP'}</text>
+            <text x={hw - 26} y="1" textAnchor="end" className="plc-pin-text">
               2×Click: TIA
             </text>
 
-            {/* Output terminals + live green LEDs */}
-            {outputs.map((id, i) => {
-              const x = -70 + i * 20;
-              const on = Boolean(plcRt?.outputs[`%${id}`]);
+            {/* Analog input terminals on right edge (%IW64, %IW66) */}
+            {spec.analogs.map((iwAddr, i) => {
+              const y = i === 0 ? -16 : 16;
+              const raw = plcRt?.analogInputs?.[iwAddr] ?? 0;
               return (
-                <g key={id}>
-                  <text x={x} y="37" textAnchor="middle" className="plc-pin-text">
-                    {`.${i}`}
+                <g key={iwAddr}>
+                  <line x1={hw - 4} y1={y} x2={hw} y2={y} className="iso-stroke" />
+                  <text x={hw - 8} y={y + 3} textAnchor="end" className="plc-pin-text">
+                    AI{i}{raw > 0 ? '*' : ''}
                   </text>
-                  <circle cx={x} cy="43" r="2.8" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
-                  <line x1={x} y1="48" x2={x} y2="56" className="iso-stroke" />
                 </g>
               );
             })}
-            <text x="-86" y="-36" textAnchor="start" className="plc-pin-text">I0</text>
-            <text x="-86" y="42" textAnchor="start" className="plc-pin-text">Q0</text>
+
+            {/* Output terminals + live green LEDs */}
+            {spec.outputs.map((addr, i) => {
+              const x = startX + i * pitch;
+              const on = Boolean(plcRt?.outputs[addr]);
+              const lbl = addr.slice(2);
+              return (
+                <g key={addr}>
+                  <text x={x} y={hh - 19} textAnchor="middle" className="plc-pin-text">
+                    {isWide ? lbl : `.${i}`}
+                  </text>
+                  <circle cx={x} cy={hh - 13} r="2.7" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
+                  <line x1={x} y1={hh - 8} x2={x} y2={hh} className="iso-stroke" />
+                </g>
+              );
+            })}
+            <text x={-hw + 12} y={-hh + 20} textAnchor="start" className="plc-pin-text">I</text>
+            <text x={-hw + 12} y={hh - 14} textAnchor="start" className="plc-pin-text">Q</text>
+          </g>
+        );
+      })()}
+
+      {/* ANALOG PRESSURE TRANSMITTER (0-10 bar -> 0-10V / 0-27648) */}
+      {comp.type === 'elec-analog-pressure' && (() => {
+        const bar = runtime?.analogEng ?? 0;
+        const volts = bar;
+        return (
+          <g>
+            <line x1="0" y1="14" x2="0" y2="24" className="iso-stroke" />
+            <line x1="20" y1="0" x2="28" y2="0" className="iso-stroke" />
+            <rect x="-20" y="-16" width="40" height="30" rx="3" className="iso-box" />
+            <text x="0" y="-4" textAnchor="middle" className="iso-label">PT</text>
+            <text x="0" y="7" textAnchor="middle" className="iso-port-num">
+              {bar.toFixed(1)}b
+            </text>
+            <text x="0" y="-21" textAnchor="middle" className="iso-tag">
+              {comp.label} ({volts.toFixed(1)}V)
+            </text>
+          </g>
+        );
+      })()}
+
+      {/* ANALOG LINEAR POSITION SENSOR (0-100% -> 0-10V / 0-27648) */}
+      {comp.type === 'elec-analog-position' && (() => {
+        const pct = runtime?.analogEng ?? 0;
+        return (
+          <g>
+            <line x1="22" y1="0" x2="30" y2="0" className="iso-stroke" />
+            <rect x="-24" y="-14" width="46" height="28" rx="3" className="iso-box" />
+            <text x="-1" y="-2" textAnchor="middle" className="iso-label">
+              x({comp.config.linkTag || 'A'})
+            </text>
+            <text x="-1" y="9" textAnchor="middle" className="iso-port-num">
+              {Math.round(pct)}%
+            </text>
+            <text x="0" y="-19" textAnchor="middle" className="iso-tag">
+              {comp.label}
+            </text>
           </g>
         );
       })()}

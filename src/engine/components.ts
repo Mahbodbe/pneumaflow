@@ -1,5 +1,5 @@
 import type { CircuitComponent, ComponentConfig, ComponentType, PortDef } from './types';
-import { createDefaultPlcProgram } from './plcEngine';
+import { createDefaultPlcProgram, getPlcPorts } from './plcEngine';
 import { getActiveValvePorts, getValveSpoolShiftX, isDirectionalValve } from './valveConfig';
 
 export interface ComponentSpec {
@@ -493,6 +493,29 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
     ],
     defaultConfig: {},
   },
+  'elec-analog-pressure': {
+    type: 'elec-analog-pressure',
+    name: 'Analog Pressure Transmitter (0–10 bar)',
+    shortName: 'PT (AI)',
+    width: 64,
+    height: 54,
+    ports: [
+      { id: '1', label: '1', dx: 0, dy: 24, kind: 'power' },
+      { id: 'AO', label: '0-10V', dx: 28, dy: 0, kind: 'electric' },
+    ],
+    defaultConfig: {},
+  },
+  'elec-analog-position': {
+    type: 'elec-analog-position',
+    name: 'Linear Position Sensor (0–100%)',
+    shortName: 'Pos (AI)',
+    width: 68,
+    height: 44,
+    ports: [{ id: 'AO', label: '0-10V', dx: 30, dy: 0, kind: 'electric' }],
+    defaultConfig: {
+      linkTag: 'A',
+    },
+  },
   'elec-ammeter': {
     type: 'elec-ammeter',
     name: 'DC Ammeter (mA)',
@@ -656,6 +679,9 @@ export function getComponentPorts(
 ): PortDef[] {
   if (isDirectionalValve(comp.type)) {
     return getActiveValvePorts(comp);
+  }
+  if (comp.type === 'plc-s7-1200') {
+    return getPlcPorts(comp.config.plcProgram?.model);
   }
   if (comp.type === 'cylinder-da') {
     if (comp.config.cylinderKind === 'single-acting') {

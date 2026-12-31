@@ -1,11 +1,78 @@
-import type { PlcProgram, PlcRuntimeState } from './types';
+import type { HmiWidget, PlcModelId, PlcProgram, PlcRuntimeState, PortDef } from './types';
+
+export interface PlcModelSpec {
+  id: PlcModelId;
+  brand: string;
+  name: string;
+  shortName: string;
+  inputs: string[];  // e.g. '%I0.0' ..
+  outputs: string[]; // e.g. '%Q0.0' ..
+  analogs: string[]; // e.g. '%IW64', '%IW66'
+  width: number;
+  height: number;
+}
+
+export const PLC_MODELS: Record<PlcModelId, PlcModelSpec> = {
+  'logo-8': {
+    id: 'logo-8',
+    brand: 'SIEMENS',
+    name: 'LOGO! 8 (8 DI / 4 DO)',
+    shortName: 'LOGO! 8',
+    inputs: ['%I0.0', '%I0.1', '%I0.2', '%I0.3', '%I0.4', '%I0.5', '%I0.6', '%I0.7'],
+    outputs: ['%Q0.0', '%Q0.1', '%Q0.2', '%Q0.3'],
+    analogs: [],
+    width: 196,
+    height: 112,
+  },
+  's7-1212c': {
+    id: 's7-1212c',
+    brand: 'SIEMENS',
+    name: 'SIMATIC S7-1200 CPU 1212C (8 DI / 6 DO / 2 AI)',
+    shortName: 'S7-1200 1212C',
+    inputs: ['%I0.0', '%I0.1', '%I0.2', '%I0.3', '%I0.4', '%I0.5', '%I0.6', '%I0.7'],
+    outputs: ['%Q0.0', '%Q0.1', '%Q0.2', '%Q0.3', '%Q0.4', '%Q0.5'],
+    analogs: ['%IW64', '%IW66'],
+    width: 220,
+    height: 112,
+  },
+  's7-1214c': {
+    id: 's7-1214c',
+    brand: 'SIEMENS',
+    name: 'SIMATIC S7-1200 CPU 1214C (8 DI / 8 DO / 2 AI)',
+    shortName: 'S7-1200 1214C',
+    inputs: ['%I0.0', '%I0.1', '%I0.2', '%I0.3', '%I0.4', '%I0.5', '%I0.6', '%I0.7'],
+    outputs: ['%Q0.0', '%Q0.1', '%Q0.2', '%Q0.3', '%Q0.4', '%Q0.5', '%Q0.6', '%Q0.7'],
+    analogs: ['%IW64', '%IW66'],
+    width: 220,
+    height: 112,
+  },
+  's7-1511c': {
+    id: 's7-1511c',
+    brand: 'SIEMENS',
+    name: 'SIMATIC S7-1500 CPU 1511C (12 DI / 12 DO / 2 AI)',
+    shortName: 'S7-1500 1511C',
+    inputs: [
+      '%I0.0', '%I0.1', '%I0.2', '%I0.3', '%I0.4', '%I0.5', '%I0.6', '%I0.7',
+      '%I1.0', '%I1.1', '%I1.2', '%I1.3',
+    ],
+    outputs: [
+      '%Q0.0', '%Q0.1', '%Q0.2', '%Q0.3', '%Q0.4', '%Q0.5', '%Q0.6', '%Q0.7',
+      '%Q1.0', '%Q1.1', '%Q1.2', '%Q1.3',
+    ],
+    analogs: ['%IW64', '%IW66'],
+    width: 276,
+    height: 116,
+  },
+};
 
 export const PLC_INPUT_ADDRS = [
   '%I0.0', '%I0.1', '%I0.2', '%I0.3', '%I0.4', '%I0.5', '%I0.6', '%I0.7',
+  '%I1.0', '%I1.1', '%I1.2', '%I1.3',
 ] as const;
 
 export const PLC_OUTPUT_ADDRS = [
   '%Q0.0', '%Q0.1', '%Q0.2', '%Q0.3', '%Q0.4', '%Q0.5', '%Q0.6', '%Q0.7',
+  '%Q1.0', '%Q1.1', '%Q1.2', '%Q1.3',
 ] as const;
 
 export const PLC_MEMORY_ADDRS = [
@@ -13,8 +80,77 @@ export const PLC_MEMORY_ADDRS = [
   '%M1.0', '%M1.1', '%M1.2', '%M1.3', '%M1.4', '%M1.5', '%M1.6', '%M1.7',
 ] as const;
 
-export function createDefaultPlcProgram(): PlcProgram {
+export const PLC_ANALOG_ADDRS = ['%IW64', '%IW66'] as const;
+
+export function getPlcModelSpec(model?: PlcModelId): PlcModelSpec {
+  return PLC_MODELS[model ?? 's7-1214c'] ?? PLC_MODELS['s7-1214c'];
+}
+
+/**
+ * Generates physical electrical ports for a PLC model.
+ * Keeps I0.0..I0.7 and Q0.0..Q0.7 at exact (-70..+70, ±56) coords on S7-1214C
+ * so existing schematics stay 100% aligned!
+ */
+export function getPlcPorts(model?: PlcModelId): PortDef[] {
+  const spec = getPlcModelSpec(model);
+  const ports: PortDef[] = [];
+  const isWide = spec.id === 's7-1511c';
+  const pitch = isWide ? 18 : 20;
+  const startX = isWide ? -100 : -70;
+  const halfH = spec.height / 2;
+
+  spec.inputs.forEach((addr, i) => {
+    const id = addr.slice(1);
+    ports.push({
+      id,
+      label: id,
+      dx: startX + i * pitch,
+      dy: -halfH,
+      kind: 'electric',
+    });
+  });
+
+  spec.outputs.forEach((addr, i) => {
+    const id = addr.slice(1);
+    ports.push({
+      id,
+      label: id,
+      dx: startX + i * pitch,
+      dy: halfH,
+      kind: 'electric',
+    });
+  });
+
+  // Analog inputs (%IW64 = AI0, %IW66 = AI1) on right side
+  const rightX = spec.width / 2;
+  spec.analogs.forEach((addr, i) => {
+    const id = i === 0 ? 'AI0' : 'AI1';
+    ports.push({
+      id,
+      label: `${id} (${addr})`,
+      dx: rightX,
+      dy: i === 0 ? -16 : 16,
+      kind: 'electric',
+    });
+  });
+
+  return ports;
+}
+
+export function createDefaultHmiWidgets(): HmiWidget[] {
+  return [
+    { id: 'hmi-start', kind: 'toggle', label: 'Start Cycle', tag: 'Start', color: 'green' },
+    { id: 'hmi-stop', kind: 'button', label: 'Stop', tag: 'Stop', color: 'red' },
+    { id: 'hmi-y1', kind: 'lamp', label: 'Solenoid Y1', tag: 'Y1', color: 'green' },
+    { id: 'hmi-y2', kind: 'lamp', label: 'Solenoid Y2', tag: 'Y2', color: 'amber' },
+    { id: 'hmi-ai0', kind: 'gauge', label: 'AI0 (%IW64)', tag: '%IW64', min: 0, max: 10, unit: 'bar' },
+    { id: 'hmi-ai1', kind: 'bar', label: 'AI1 (%IW66)', tag: '%IW66', min: 0, max: 100, unit: '%' },
+  ];
+}
+
+export function createDefaultPlcProgram(model: PlcModelId = 's7-1214c'): PlcProgram {
   return {
+    model,
     language: 'LAD',
     tags: [
       { name: 'Start', address: '%I0.0', comment: 'Start Pushbutton (NO)' },
@@ -25,6 +161,7 @@ export function createDefaultPlcProgram(): PlcProgram {
       { name: 'Y2', address: '%Q0.1', comment: 'Retract Solenoid Y2' },
       { name: 'Run_Lamp', address: '%Q0.2', comment: 'Cycle Active Lamp' },
       { name: 'Cycle_Run', address: '%M0.0', comment: 'Latching Run Bit' },
+      { name: 'P_Raw', address: '%IW64', comment: 'Analog Input 0 (0-27648)' },
     ],
     networks: [
       {
@@ -74,6 +211,7 @@ ELSIF "a1" THEN
   "Y1" := FALSE;
   "Y2" := TRUE;
 END_IF;`,
+    hmiWidgets: createDefaultHmiWidgets(),
   };
 }
 
@@ -88,6 +226,8 @@ export function createInitialPlcRuntime(): PlcRuntimeState {
     inputs,
     outputs,
     memory,
+    analogInputs: { '%IW64': 0, '%IW66': 0 },
+    reals: {},
     timers: {},
     counters: {},
     edges: {},
@@ -99,13 +239,11 @@ function normalizeAddr(raw: string): string {
   const s = raw.trim().replace(/^"|"$/g, '');
   if (/^[IQM]\d+\.\d+$/i.test(s)) return `%${s.toUpperCase()}`;
   if (/^%[IQM]\d+\.\d+$/i.test(s)) return s.toUpperCase();
+  if (/^IW\d+$/i.test(s)) return `%${s.toUpperCase()}`;
+  if (/^%IW\d+$/i.test(s)) return s.toUpperCase();
   return s;
 }
 
-/**
- * Resolves a tag name or direct address (%I0.0, %Q0.0, %M0.0, T1, T1.Q, C1.Q)
- * into a canonical address/key.
- */
 function resolveOperand(raw: string, tagMap: Map<string, string>): string {
   const cleaned = raw.trim().replace(/^"|"$/g, '');
   if (!cleaned) return '';
@@ -114,6 +252,26 @@ function resolveOperand(raw: string, tagMap: Map<string, string>): string {
   const mapped = tagMap.get(cleaned.toLowerCase());
   if (mapped) return normalizeAddr(mapped);
   return cleaned;
+}
+
+function readNumOperand(
+  raw: string,
+  tagMap: Map<string, string>,
+  rt: PlcRuntimeState
+): number {
+  const trimmed = raw.trim();
+  const num = Number(trimmed);
+  if (trimmed !== '' && Number.isFinite(num)) return num;
+  const key = resolveOperand(raw, tagMap);
+  if (key.startsWith('%IW')) return rt.analogInputs[key] ?? 0;
+  if (rt.reals[key] !== undefined) return rt.reals[key];
+  if (rt.reals[trimmed.replace(/^"|"$/g, '')] !== undefined) {
+    return rt.reals[trimmed.replace(/^"|"$/g, '')];
+  }
+  const base = key.replace(/\.(ET|CV)$/i, '');
+  if (/\.ET$/i.test(key) && rt.timers[base]) return rt.timers[base].et;
+  if (/\.CV$/i.test(key) && rt.counters[base]) return rt.counters[base].cv;
+  return readBoolOperand(raw, tagMap, rt) ? 1 : 0;
 }
 
 function readBoolOperand(
@@ -126,10 +284,10 @@ function readBoolOperand(
   const upper = key.toUpperCase();
   if (upper === 'TRUE' || upper === '1') return true;
   if (upper === 'FALSE' || upper === '0') return false;
-  if (key.startsWith('%I')) return Boolean(rt.inputs[key]);
+  if (key.startsWith('%I') && !key.startsWith('%IW')) return Boolean(rt.inputs[key]);
   if (key.startsWith('%Q')) return Boolean(rt.outputs[key]);
   if (key.startsWith('%M')) return Boolean(rt.memory[key]);
-  // Timer/Counter output bit: T1 or T1.Q or C1 or C1.Q
+  if (key.startsWith('%IW')) return (rt.analogInputs[key] ?? 0) > 0;
   const base = key.replace(/\.Q$/i, '');
   if (rt.timers[base]) return Boolean(rt.timers[base].q);
   if (rt.counters[base]) return Boolean(rt.counters[base].q);
@@ -217,7 +375,7 @@ function evalCtu(
   return q;
 }
 
-// ── SCL Expression & Statement Interpreter (IEC 61131-3 / TIA Portal subset) ──
+// ── SCL Interpreter (IEC 61131-3 + NORM_X / SCALE_X + Comparisons) ──
 
 function parseDurationSeconds(raw: string): number {
   const s = raw.trim().toUpperCase();
@@ -229,8 +387,65 @@ function parseDurationSeconds(raw: string): number {
   return Number.isFinite(num) ? num : 1.0;
 }
 
+/**
+ * Evaluates numeric expressions including NORM_X(min, val, max),
+ * SCALE_X(min, val, max), and basic arithmetic (+, -, *, /).
+ */
+function evalSclNumExpr(
+  rawExpr: string,
+  tagMap: Map<string, string>,
+  rt: PlcRuntimeState
+): number | null {
+  let expr = rawExpr.trim();
+  // Resolve NORM_X(a, b, c) and SCALE_X(a, b, c) from innermost outward
+  for (let iter = 0; iter < 6; iter++) {
+    const fnMatch = expr.match(/(NORM_X|SCALE_X)\s*\(([^()]+)\)/i);
+    if (!fnMatch) break;
+    const fnName = fnMatch[1].toUpperCase();
+    const args = fnMatch[2].split(',').map((a) => {
+      const v = evalSclNumExpr(a, tagMap, rt);
+      return v ?? 0;
+    });
+    const [aMin = 0, aVal = 0, aMax = 1] = args;
+    let res = 0;
+    if (fnName === 'NORM_X') {
+      res = Math.abs(aMax - aMin) > 1e-9 ? (aVal - aMin) / (aMax - aMin) : 0;
+    } else {
+      // SCALE_X(MIN, VALUE, MAX)
+      res = aMin + aVal * (aMax - aMin);
+    }
+    expr = expr.slice(0, fnMatch.index) + String(res) + expr.slice((fnMatch.index ?? 0) + fnMatch[0].length);
+  }
+
+  // Only treat as numeric expression if it's a literal, %IW, real var, or arithmetic
+  const isSimpleNum = /^-?\d+(?:\.\d+)?$/.test(expr);
+  if (isSimpleNum) return Number(expr);
+
+  const hasArith = /[+\-*/]/.test(expr) && !/\b(AND|OR|XOR|NOT|TRUE|FALSE)\b/i.test(expr);
+  const key = resolveOperand(expr, tagMap);
+  if (!hasArith) {
+    if (key.startsWith('%IW') || rt.reals[key] !== undefined || /\.(ET|CV)$/i.test(key)) {
+      return readNumOperand(expr, tagMap, rt);
+    }
+    return null;
+  }
+
+  // Simple left-to-right arithmetic tokenizer for +, -, *, /
+  const replaced = expr.replace(/"[^"]+"|%IW\d+|[A-Za-z_][A-Za-z0-9_.]*/g, (tok) =>
+    String(readNumOperand(tok, tagMap, rt))
+  );
+  if (!/^[\d.\s+\-*/()]+$/.test(replaced)) return null;
+  try {
+    // Safe arithmetic-only evaluation (only digits, dots, spaces, +-*/())
+    const val = Function(`"use strict"; return (${replaced});`)() as number;
+    return Number.isFinite(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 type SclToken =
-  | { type: 'LP' | 'RP' | 'AND' | 'OR' | 'XOR' | 'NOT' | 'EQ' | 'NEQ' }
+  | { type: 'LP' | 'RP' | 'AND' | 'OR' | 'XOR' | 'NOT' | 'EQ' | 'NEQ' | 'GT' | 'GE' | 'LT' | 'LE' }
   | { type: 'ID'; value: string };
 
 function tokenizeBoolExpr(expr: string): SclToken[] {
@@ -242,50 +457,26 @@ function tokenizeBoolExpr(expr: string): SclToken[] {
       i++;
       continue;
     }
-    if (ch === '(') {
-      tokens.push({ type: 'LP' });
-      i++;
-      continue;
-    }
-    if (ch === ')') {
-      tokens.push({ type: 'RP' });
-      i++;
-      continue;
-    }
-    if (ch === '<' && expr[i + 1] === '>') {
-      tokens.push({ type: 'NEQ' });
-      i += 2;
-      continue;
-    }
-    if (ch === '=') {
-      tokens.push({ type: 'EQ' });
-      i++;
-      continue;
-    }
-    if (ch === '&') {
-      tokens.push({ type: 'AND' });
-      i++;
-      continue;
-    }
-    if (ch === '|') {
-      tokens.push({ type: 'OR' });
-      i++;
-      continue;
-    }
-    if (ch === '!') {
-      tokens.push({ type: 'NOT' });
-      i++;
-      continue;
-    }
+    if (ch === '(') { tokens.push({ type: 'LP' }); i++; continue; }
+    if (ch === ')') { tokens.push({ type: 'RP' }); i++; continue; }
+    if (ch === '<' && expr[i + 1] === '>') { tokens.push({ type: 'NEQ' }); i += 2; continue; }
+    if (ch === '>' && expr[i + 1] === '=') { tokens.push({ type: 'GE' }); i += 2; continue; }
+    if (ch === '<' && expr[i + 1] === '=') { tokens.push({ type: 'LE' }); i += 2; continue; }
+    if (ch === '>') { tokens.push({ type: 'GT' }); i++; continue; }
+    if (ch === '<') { tokens.push({ type: 'LT' }); i++; continue; }
+    if (ch === '=') { tokens.push({ type: 'EQ' }); i++; continue; }
+    if (ch === '&') { tokens.push({ type: 'AND' }); i++; continue; }
+    if (ch === '|') { tokens.push({ type: 'OR' }); i++; continue; }
+    if (ch === '!') { tokens.push({ type: 'NOT' }); i++; continue; }
     if (ch === '"') {
       let j = i + 1;
       while (j < expr.length && expr[j] !== '"') j++;
       let id = expr.slice(i + 1, j);
       j++;
-      // Support "T1".Q suffix
-      if (expr.slice(j, j + 2).toUpperCase() === '.Q') {
-        id += '.Q';
-        j += 2;
+      const suf = expr.slice(j).match(/^\.(Q|ET|CV)\b/i);
+      if (suf) {
+        id += suf[0];
+        j += suf[0].length;
       }
       tokens.push({ type: 'ID', value: id });
       i = j;
@@ -335,24 +526,43 @@ function evalSclBoolExpr(
   };
 
   const parseAnd = (): boolean => {
-    let left = parseEq();
+    let left = parseCmp();
     while (pos < tokens.length && tokens[pos].type === 'AND') {
       pos++;
-      left = left && parseEq();
+      left = left && parseCmp();
     }
     return left;
   };
 
-  const parseEq = (): boolean => {
+  const parseCmp = (): boolean => {
+    // Check numeric comparison: ID (GT|GE|LT|LE|EQ|NEQ) ID
+    const cur = tokens[pos];
+    const op = tokens[pos + 1];
+    const rhs = tokens[pos + 2];
+    if (
+      cur?.type === 'ID' &&
+      rhs?.type === 'ID' &&
+      op &&
+      (op.type === 'GT' || op.type === 'GE' || op.type === 'LT' || op.type === 'LE')
+    ) {
+      const a = readNumOperand(cur.value, tagMap, rt);
+      const b = readNumOperand(rhs.value, tagMap, rt);
+      pos += 3;
+      if (op.type === 'GT') return a > b;
+      if (op.type === 'GE') return a >= b;
+      if (op.type === 'LT') return a < b;
+      return a <= b;
+    }
+
     let left = parseNot();
     while (
       pos < tokens.length &&
       (tokens[pos].type === 'EQ' || tokens[pos].type === 'NEQ')
     ) {
-      const op = tokens[pos].type;
+      const t = tokens[pos].type;
       pos++;
       const right = parseNot();
-      left = op === 'EQ' ? left === right : left !== right;
+      left = t === 'EQ' ? left === right : left !== right;
     }
     return left;
   };
@@ -402,14 +612,12 @@ function executeSclCode(
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  // Stack for IF / ELSIF / ELSE / END_IF execution state
   const ifStack: Array<{ parentActive: boolean; branchMatched: boolean; currentActive: boolean }> = [];
   const isActive = () =>
     ifStack.length === 0 || ifStack[ifStack.length - 1].currentActive;
 
   try {
     for (const rawLine of rawLines) {
-      // Allow multiple semicolon-separated statements on one line if not IF/END_IF
       const upper = rawLine.toUpperCase();
 
       const ifMatch = rawLine.match(/^IF\s+(.+?)\s+THEN$/i);
@@ -460,7 +668,6 @@ function executeSclCode(
         .filter((s) => s.length > 0);
 
       for (const stmt of stmts) {
-        // TON("T1", IN := ..., PT := T#2s) or TOF(...)
         const timerCall = stmt.match(
           /^(TON|TOF)\s*\(\s*("[^"]+"|[A-Za-z0-9_]+)\s*,\s*IN\s*:=\s*(.+?)\s*,\s*PT\s*:=\s*([^)]+)\s*\)$/i
         );
@@ -474,7 +681,6 @@ function executeSclCode(
           continue;
         }
 
-        // CTU("C1", CU := ..., R := ..., PV := 3)
         const ctuCall = stmt.match(
           /^CTU\s*\(\s*("[^"]+"|[A-Za-z0-9_]+)\s*,\s*CU\s*:=\s*(.+?)\s*,\s*R\s*:=\s*(.+?)\s*,\s*PV\s*:=\s*(\d+)\s*\)$/i
         );
@@ -487,13 +693,24 @@ function executeSclCode(
           continue;
         }
 
-        // Standard assignment: LHS := RHS
         const assignIdx = stmt.indexOf(':=');
         if (assignIdx > 0) {
           const lhs = stmt.slice(0, assignIdx).trim();
           const rhs = stmt.slice(assignIdx + 2).trim();
-          const val = evalSclBoolExpr(rhs, tagMap, rt);
-          writeBoolOperand(lhs, val, tagMap, rt);
+          const lhsClean = lhs.replace(/^"|"$/g, '');
+          const lhsAddr = resolveOperand(lhs, tagMap);
+
+          // Check if RHS is a numeric/analog expression (NORM_X, SCALE_X, %IW, arithmetic)
+          const numVal =
+            !lhsAddr.startsWith('%Q') && !lhsAddr.startsWith('%M')
+              ? evalSclNumExpr(rhs, tagMap, rt)
+              : null;
+          if (numVal !== null) {
+            rt.reals[lhsClean] = numVal;
+          } else {
+            const val = evalSclBoolExpr(rhs, tagMap, rt);
+            writeBoolOperand(lhs, val, tagMap, rt);
+          }
           continue;
         }
 
@@ -510,27 +727,41 @@ function executeSclCode(
 }
 
 /**
- * Executes a single PLC OB1 scan cycle (Inputs -> Logic (LAD or SCL) -> Outputs).
+ * Executes a single PLC OB1 scan cycle:
+ * Inputs (+ Force Table) -> Logic (LAD or SCL) -> Outputs (+ Force Table).
  */
 export function executePlcScan(
   program: PlcProgram,
   prevRuntime: PlcRuntimeState | undefined,
   physicalInputs: Record<string, boolean>,
-  dt: number
+  dt: number,
+  physicalAnalogs?: Record<string, number>
 ): PlcRuntimeState {
   const base = prevRuntime ?? createInitialPlcRuntime();
   const rt: PlcRuntimeState = {
     inputs: { ...base.inputs },
     outputs: { ...base.outputs },
     memory: { ...base.memory },
+    analogInputs: {
+      '%IW64': Math.round(physicalAnalogs?.['%IW64'] ?? 0),
+      '%IW66': Math.round(physicalAnalogs?.['%IW66'] ?? 0),
+    },
+    reals: { ...(base.reals ?? {}) },
     timers: structuredClone(base.timers),
     counters: structuredClone(base.counters),
     edges: { ...base.edges },
     networkPower: {},
   };
 
+  const forced = program.forcedBits ?? {};
   for (const addr of PLC_INPUT_ADDRS) {
-    rt.inputs[addr] = Boolean(physicalInputs[addr]);
+    rt.inputs[addr] =
+      forced[addr] !== undefined ? Boolean(forced[addr]) : Boolean(physicalInputs[addr]);
+  }
+  for (const addr of PLC_MEMORY_ADDRS) {
+    if (forced[addr] !== undefined) {
+      rt.memory[addr] = Boolean(forced[addr]);
+    }
   }
 
   const tagMap = new Map<string, string>();
@@ -546,16 +777,24 @@ export function executePlcScan(
       for (const branch of net.branches) {
         let pwr = branch.length > 0;
         for (const el of branch) {
-          const rawVal = readBoolOperand(el.operand, tagMap, rt);
           let contactClosed = false;
           if (el.kind === 'NO') {
-            contactClosed = rawVal;
+            contactClosed = readBoolOperand(el.operand, tagMap, rt);
           } else if (el.kind === 'NC') {
-            contactClosed = !rawVal;
+            contactClosed = !readBoolOperand(el.operand, tagMap, rt);
           } else if (el.kind === 'P_TRIG') {
+            const rawVal = readBoolOperand(el.operand, tagMap, rt);
             const prev = Boolean(rt.edges[el.id]);
             contactClosed = rawVal && !prev;
             rt.edges[el.id] = rawVal;
+          } else {
+            // Analog / Numeric comparators: CMP_GT, CMP_GE, CMP_LT, CMP_LE
+            const lhs = readNumOperand(el.operand, tagMap, rt);
+            const rhs = el.compareValue ?? 0;
+            if (el.kind === 'CMP_GT') contactClosed = lhs > rhs;
+            else if (el.kind === 'CMP_GE') contactClosed = lhs >= rhs;
+            else if (el.kind === 'CMP_LT') contactClosed = lhs < rhs;
+            else if (el.kind === 'CMP_LE') contactClosed = lhs <= rhs;
           }
           if (!contactClosed) pwr = false;
         }
@@ -589,15 +828,20 @@ export function executePlcScan(
     rt.sclError = executeSclCode(program.sclCode, tagMap, dt, rt);
   }
 
+  // Apply output forces if any
+  for (const addr of PLC_OUTPUT_ADDRS) {
+    if (forced[addr] !== undefined) {
+      rt.outputs[addr] = Boolean(forced[addr]);
+    }
+  }
+
   return rt;
 }
 
-/**
- * Generates clean, TIA Portal V19-compatible SCL code from LAD networks.
- */
 export function ladderToScl(program: PlcProgram): string {
+  const spec = getPlcModelSpec(program.model);
   const lines: string[] = [
-    '// Generated by PneumaFlow — SIMATIC S7-1200 Main [OB1]',
+    `// Generated by PneumaFlow — ${spec.name} Main [OB1]`,
     '',
   ];
   const fmtOp = (op: string) => {
@@ -617,6 +861,10 @@ export function ladderToScl(program: PlcProgram): string {
         const parts = b.map((el) => {
           const sym = fmtOp(el.operand);
           if (el.kind === 'NC') return `NOT ${sym}`;
+          if (el.kind === 'CMP_GT') return `(${sym} > ${el.compareValue ?? 0})`;
+          if (el.kind === 'CMP_GE') return `(${sym} >= ${el.compareValue ?? 0})`;
+          if (el.kind === 'CMP_LT') return `(${sym} < ${el.compareValue ?? 0})`;
+          if (el.kind === 'CMP_LE') return `(${sym} <= ${el.compareValue ?? 0})`;
           return sym;
         });
         return parts.length > 1 ? `(${parts.join(' AND ')})` : parts[0];
@@ -654,18 +902,16 @@ export function ladderToScl(program: PlcProgram): string {
   return lines.join('\n').trim();
 }
 
-/**
- * Exports the PLC Tag Table in TIA Portal CSV format.
- */
 export function exportPlcTagsCsv(program: PlcProgram): string {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const rows = [
     ['Name', 'Path', 'Data Type', 'Logical Address', 'Comment'].map(esc).join(','),
-    ...program.tags.map((t) =>
-      [t.name, 'Default tag table', 'Bool', t.address, t.comment ?? '']
+    ...program.tags.map((t) => {
+      const dtype = t.address.toUpperCase().startsWith('%IW') ? 'Int' : 'Bool';
+      return [t.name, 'Default tag table', dtype, t.address, t.comment ?? '']
         .map(esc)
-        .join(',')
-    ),
+        .join(',');
+    }),
   ];
   return rows.join('\n');
 }

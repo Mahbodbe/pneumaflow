@@ -1188,6 +1188,361 @@ input:focus-visible {
   color: var(--danger);
 }
 
+/* ── Multi-PLC Model Select, Analog Watch, Force Table & KTP700 HMI ── */
+.plc-model-select {
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.plc-cmp-val {
+  width: 58px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.plc-analog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plc-analog-card {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 11.5px;
+}
+
+.plc-force-btns {
+  display: flex;
+  gap: 4px;
+}
+
+/* Siemens SIMATIC KTP700 Basic HMI Bezel */
+.hmi-bezel {
+  width: min(820px, 95vw);
+  max-height: 92vh;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 3px solid #475569;
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.hmi-bezel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: #0f172a;
+  border-bottom: 1px solid #334155;
+  font-size: 12px;
+}
+
+.hmi-brand {
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #2dd4bf;
+}
+
+.hmi-model {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.hmi-conn-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.hmi-conn-pill.is-online {
+  color: #4ade80;
+}
+
+.hmi-screen {
+  margin: 12px;
+  border-radius: 6px;
+  border: 2px solid #0f172a;
+  background: #0b1220;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.hmi-screen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  font-size: 12px;
+}
+
+.hmi-screen-bar span {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.hmi-grid {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.hmi-tile {
+  background: #162032;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 122px;
+}
+
+.hmi-tile-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.hmi-tile-tag {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #94a3b8;
+}
+
+.hmi-touch-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: 6px;
+  border: 2px solid #475569;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.hmi-touch-btn.is-green.is-on {
+  background: #16a34a;
+  border-color: #4ade80;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+}
+
+.hmi-touch-btn.is-red.is-on {
+  background: #dc2626;
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.hmi-touch-btn.is-amber.is-on {
+  background: #d97706;
+  border-color: #fbbf24;
+  color: #ffffff;
+}
+
+.hmi-touch-btn.is-blue.is-on {
+  background: #2563eb;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+.hmi-lamp-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hmi-lamp {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #334155;
+  border: 2px solid #64748b;
+}
+
+.hmi-lamp.is-green.is-on {
+  background: #22c55e;
+  border-color: #bbf7d0;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.8);
+}
+
+.hmi-lamp.is-red.is-on {
+  background: #ef4444;
+  border-color: #fecaca;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.8);
+}
+
+.hmi-lamp.is-amber.is-on {
+  background: #f59e0b;
+  border-color: #fde68a;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.8);
+}
+
+.hmi-lamp.is-blue.is-on {
+  background: #3b82f6;
+  border-color: #bfdbfe;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.8);
+}
+
+.hmi-lamp-state {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.hmi-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.hmi-gauge-svg {
+  width: 92px;
+  height: 60px;
+}
+
+.hmi-gauge-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.hmi-bar-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.hmi-bar-track {
+  width: 100%;
+  height: 16px;
+  border-radius: 4px;
+  background: #0f172a;
+  border: 1px solid #475569;
+  overflow: hidden;
+}
+
+.hmi-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0d9488, #22c55e);
+  transition: width 80ms linear;
+}
+
+.hmi-counter-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 18px;
+  font-weight: 800;
+  color: #4ade80;
+  padding: 6px 12px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 5px;
+}
+
+.hmi-edit-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hmi-edit-row {
+  display: flex;
+  gap: 4px;
+}
+
+.hmi-edit-row input,
+.hmi-edit-row select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 11px;
+}
+
+.hmi-add-tile {
+  min-height: 122px;
+  border: 2px dashed #475569;
+  border-radius: 7px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hmi-add-tile:hover {
+  border-color: #2dd4bf;
+  color: #2dd4bf;
+}
+
+.hmi-fkeys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.hmi-fkey {
+  height: 32px;
+  border-radius: 5px;
+  border: 1px solid #475569;
+  background: #334155;
+  color: #e2e8f0;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hmi-fkey:hover,
+.hmi-fkey.is-active {
+  background: #0d9488;
+  border-color: #2dd4bf;
+  color: #ffffff;
+}
+
 @keyframes pf-flow-fwd {
   from {
     stroke-dashoffset: 14;

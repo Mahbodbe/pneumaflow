@@ -1,3 +1,4 @@
+import { getPlcModelSpec } from './plcEngine';
 import type { CircuitComponent, Connection } from './types';
 import { isDirectionalValve } from './valveConfig';
 
@@ -43,8 +44,9 @@ export function getComponentObstacleBox(comp: CircuitComponent): RectBox | null 
     hw = 28;
     hh = 20;
   } else if (comp.type === 'plc-s7-1200') {
-    hw = 98;
-    hh = 56;
+    const spec = getPlcModelSpec(comp.config.plcProgram?.model);
+    hw = spec.width / 2;
+    hh = spec.height / 2;
   }
 
   const rot = comp.rotation ?? 0;

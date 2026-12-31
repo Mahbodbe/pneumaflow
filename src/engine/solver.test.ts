@@ -4,6 +4,7 @@ import { generateCascadeCircuit } from './cascadeGenerator';
 import { LAB_CHALLENGES } from './challenges';
 import { getComponentPorts, getPortWorldPos } from './components';
 import { runCircuitErc } from './erc';
+import { getPlcPorts } from './plcEngine';
 import { PRESET_CIRCUITS } from './presets';
 import { computeConnectionPoints, insertWaypointAtPoint } from './routing';
 import {
@@ -1043,5 +1044,32 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     expect(ch4.verify(ch4.createStarter()).passed).toBe(false);
     const ch4Solved = PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-scl-abba')!;
     expect(ch4.verify(ch4Solved).passed).toBe(true);
+  });
+
+  it('supports Multi-PLC models (LOGO! 8 / S7-1200 / S7-1500), Analog %IW64 NORM_X/SCALE_X, and Force Table', () => {
+    expect(getPlcPorts('logo-8')).toHaveLength(12); // 8 DI + 4 DO
+    expect(getPlcPorts('s7-1212c')).toHaveLength(16); // 8 DI + 6 DO + 2 AI
+    expect(getPlcPorts('s7-1214c')).toHaveLength(18); // 8 DI + 8 DO + 2 AI
+    expect(getPlcPorts('s7-1511c')).toHaveLength(26); // 12 DI + 12 DO + 2 AI
+
+    const preset = structuredClone(
+      PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-analog-hmi')!
+    );
+    expect(preset).toBeDefined();
+
+    // Force %I0.0 via HMI / Force Table without pressing physical switch
+    const plcComp = preset.components.find((c) => c.id === 'plcA')!;
+    plcComp.config.plcProgram!.forcedBits = { '%I0.0': true };
+
+    let state = createInitialSimState(preset);
+    state = runFor(preset, state, 1.2);
+
+    const plcRt = state.compStates['plcA'].plcRuntime!;
+    expect(plcRt.sclError).toBeUndefined();
+    expect(plcRt.analogInputs['%IW64']).toBeGreaterThan(13000); // ~6 bar -> ~16588
+    expect(plcRt.analogInputs['%IW66']).toBeGreaterThan(24000); // ~100% -> ~27648
+    expect(plcRt.reals['P_Bar']).toBeGreaterThan(4.5);
+    expect(plcRt.outputs['%Q0.1']).toBe(true);
+    expect(state.compStates['lampOK'].energized).toBe(true);
   });
 });

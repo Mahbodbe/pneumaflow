@@ -1100,6 +1100,35 @@ export const Inspector: React.FC<InspectorProps> = ({
         </div>
       )}
 
+      {selected.type === 'elec-analog-pressure' && (
+        <div className="telemetry-box">
+          <div>Pressure: <strong>{(runtime?.analogEng ?? 0).toFixed(2)} bar</strong></div>
+          <div>Output: <strong>{(runtime?.analogEng ?? 0).toFixed(2)} V (0–10V)</strong></div>
+          <div>S7 Raw: <strong>{runtime?.analogRaw ?? 0} / 27648</strong></div>
+        </div>
+      )}
+
+      {selected.type === 'elec-analog-position' && (
+        <>
+          <label className="field">
+            <span>Target Cylinder Label (e.g. A, B)</span>
+            <input
+              type="text"
+              disabled={running}
+              value={selected.config.linkTag ?? 'A'}
+              onChange={(e) =>
+                onUpdate(selected.id, { config: { linkTag: e.target.value } })
+              }
+            />
+          </label>
+          <div className="telemetry-box">
+            <div>Stroke: <strong>{(runtime?.analogEng ?? 0).toFixed(1)}%</strong></div>
+            <div>Output: <strong>{((runtime?.analogEng ?? 0) / 10).toFixed(2)} V</strong></div>
+            <div>S7 Raw: <strong>{runtime?.analogRaw ?? 0} / 27648</strong></div>
+          </div>
+        </>
+      )}
+
       {selected.type === 'plc-s7-1200' && (() => {
         const prog = selected.config.plcProgram;
         const plcRt = runtime?.plcRuntime;

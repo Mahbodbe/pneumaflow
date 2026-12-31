@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { COMPONENT_SPECS } from '../engine/components';
+import { createDefaultPlcProgram } from '../engine/plcEngine';
 import type { ComponentConfig, ComponentType } from '../engine/types';
 import { PaletteIcon } from './PaletteIcon';
 
@@ -87,6 +88,8 @@ const PALETTE_GROUPS: PaletteGroup[] = [
       { key: 'pressure-gauge', type: 'pressure-gauge', title: 'Pressure Gauge' },
       { key: 'flow-meter', type: 'flow-meter', title: 'Flow Meter (L/min)' },
       { key: 'elec-pressure-switch', type: 'elec-pressure-switch', title: 'Pressure Switch (P/E)' },
+      { key: 'elec-analog-pressure', type: 'elec-analog-pressure', title: 'Analog Pressure (0–10V)' },
+      { key: 'elec-analog-position', type: 'elec-analog-position', title: 'Linear Position (0–10V)' },
       { key: 'elec-voltmeter', type: 'elec-voltmeter', title: 'DC Voltmeter (0–24V)' },
       { key: 'elec-ammeter', type: 'elec-ammeter', title: 'DC Ammeter (mA)' },
     ],
@@ -132,7 +135,34 @@ const PALETTE_GROUPS: PaletteGroup[] = [
     title: 'PLC & GRAFCET (TIA / IEC)',
     defaultOpen: true,
     items: [
-      { key: 'plc-s7-1200', type: 'plc-s7-1200', title: 'SIMATIC S7-1200 PLC (TIA)' },
+      {
+        key: 'plc-logo8',
+        type: 'plc-s7-1200',
+        title: 'SIEMENS LOGO! 8 (8I/4Q)',
+        labelOverride: 'LOGO! 8',
+        configOverride: { plcProgram: createDefaultPlcProgram('logo-8') },
+      },
+      {
+        key: 'plc-s7-1212c',
+        type: 'plc-s7-1200',
+        title: 'S7-1200 CPU 1212C (8I/6Q/2AI)',
+        labelOverride: 'CPU 1212C',
+        configOverride: { plcProgram: createDefaultPlcProgram('s7-1212c') },
+      },
+      {
+        key: 'plc-s7-1200',
+        type: 'plc-s7-1200',
+        title: 'S7-1200 CPU 1214C (8I/8Q/2AI)',
+        labelOverride: 'CPU 1214C',
+        configOverride: { plcProgram: createDefaultPlcProgram('s7-1214c') },
+      },
+      {
+        key: 'plc-s7-1511c',
+        type: 'plc-s7-1200',
+        title: 'S7-1500 CPU 1511C (12I/12Q/2AI)',
+        labelOverride: 'CPU 1511C',
+        configOverride: { plcProgram: createDefaultPlcProgram('s7-1511c') },
+      },
       {
         key: 'gf-init',
         type: 'grafcet-step',

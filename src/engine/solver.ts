@@ -9,8 +9,7 @@ import {
   createDefaultPlcProgram,
   createInitialPlcRuntime,
   executePlcScan,
-  PLC_INPUT_ADDRS,
-  PLC_OUTPUT_ADDRS,
+  getPlcModelSpec,
 } from './plcEngine';
 import type {
   Circuit,
@@ -365,8 +364,9 @@ export function stepSimulation(
             seeds24.push(portKey(comp.id, 'Q'));
           } else if (comp.type === 'plc-s7-1200') {
             const plcRt = compStates[comp.id].plcRuntime;
+            const modelSpec = getPlcModelSpec(comp.config.plcProgram?.model);
             if (plcRt) {
-              for (const qAddr of PLC_OUTPUT_ADDRS) {
+              for (const qAddr of modelSpec.outputs) {
                 if (plcRt.outputs[qAddr]) {
                   seeds24.push(portKey(comp.id, qAddr.slice(1)));
                 }
@@ -631,22 +631,60 @@ export function stepSimulation(
             else if (setIn) out = true;
             compStates[comp.id].logicOut = out;
             compStates[comp.id].energized = out;
+          } else if (comp.type === 'elec-analog-pressure') {
+            const pBar = Math.max(0, Math.min(10, pressures[portKey(comp.id, '1')] ?? 0));
+            compStates[comp.id].analogEng = pBar;
+            compStates[comp.id].analogRaw = Math.round((pBar / 10) * 27648);
+            compStates[comp.id].energized = pBar > 0.1;
+          } else if (comp.type === 'elec-analog-position') {
+            const tag = (comp.config.linkTag || 'A').trim().toLowerCase();
+            const cyl = circuit.components.find(
+              (c) =>
+                c.type === 'cylinder-da' &&
+                ((c.config.strokeLabel || c.label).trim().toLowerCase() === tag)
+            );
+            const pos01 = cyl ? Math.max(0, Math.min(1, compStates[cyl.id]?.position ?? 0)) : 0;
+            compStates[comp.id].analogEng = pos01 * 100;
+            compStates[comp.id].analogRaw = Math.round(pos01 * 27648);
+            compStates[comp.id].energized = pos01 > 0.01;
           } else if (comp.type === 'plc-s7-1200' && isLastPass) {
             const prog = comp.config.plcProgram ?? createDefaultPlcProgram();
+            const modelSpec = getPlcModelSpec(prog.model);
             const physIn: Record<string, boolean> = {};
-            for (const iAddr of PLC_INPUT_ADDRS) {
-              const portId = iAddr.slice(1); // 'I0.0'
+            for (const iAddr of modelSpec.inputs) {
+              const portId = iAddr.slice(1);
               physIn[iAddr] = reach24.has(portKey(comp.id, portId));
+            }
+            // Read analog sensors wired to AI0 (%IW64) and AI1 (%IW66)
+            const physAnalogs: Record<string, number> = { '%IW64': 0, '%IW66': 0 };
+            const analogPortPairs: Array<[string, string]> = [
+              ['AI0', '%IW64'],
+              ['AI1', '%IW66'],
+            ];
+            for (const [aiPort, iwAddr] of analogPortPairs) {
+              if (!modelSpec.analogs.includes(iwAddr)) continue;
+              const aiReach = runBfs(eAdj, [portKey(comp.id, aiPort)]);
+              for (const other of circuit.components) {
+                if (
+                  (other.type === 'elec-analog-pressure' ||
+                    other.type === 'elec-analog-position') &&
+                  aiReach.has(portKey(other.id, 'AO'))
+                ) {
+                  physAnalogs[iwAddr] = compStates[other.id]?.analogRaw ?? 0;
+                  break;
+                }
+              }
             }
             const nextRt = executePlcScan(
               prog,
               compStates[comp.id].plcRuntime ?? createInitialPlcRuntime(),
               physIn,
-              subDt
+              subDt,
+              physAnalogs
             );
             compStates[comp.id].plcRuntime = nextRt;
             compStates[comp.id].energized = true;
-            for (const qAddr of PLC_OUTPUT_ADDRS) {
+            for (const qAddr of modelSpec.outputs) {
               if (nextRt.outputs[qAddr]) {
                 reach24.add(portKey(comp.id, qAddr.slice(1)));
               }

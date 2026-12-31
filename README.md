@@ -19,7 +19,7 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 - **24V / 0V Electro-Pneumatics:** Multi-pass BFS solver supporting relay latching, NO/NC/SPDT contacts, 3-wire proximity sensors, TON/TOF timers, batch counters, Pressure-to-Electric (P/E) switches, and live Voltmeter / Ammeter telemetry.
 - **Digital Technique (IEC 60617-12):** `AND`, `OR`, `NOT`, `NAND`, `NOR`, `XOR`, reset-dominant `RS` latch, and pulse/clock generators driving 24V coils directly.
 - **GRAFCET Engine (IEC 60848):** Initial/normal Steps, boolean & dwell-time Transitions (`a1`, `Start & a0`, `t>0.8`), and Actions directly coupled to solenoids (`Y1`, `Y2`) and relays (`K1`).
-- **Embedded SIMATIC S7-1200 PLC (TIA Portal LAD & SCL):** Drop a physical `S7-1200` CPU (`%I0.0–%I0.7`, `%Q0.0–%Q0.7`) onto the schematic with live green I/O LEDs, edit `Main [OB1]` in visual **Ladder (LAD)** (`NO`, `NC`, `P_TRIG`, parallel branches, `OUT`, `SET`, `RESET`, `TON`, `TOF`, `CTU`) or **SCL (Structured Text)** with live green **Online Monitoring**, editable **PLC Tags**, and one-click `.scl` / Tags CSV export for TIA Portal V19.
+- **Embedded Siemens PLC Suite (TIA Portal LAD & SCL + KTP700 HMI):** Drop **LOGO! 8** (`8I/4Q`), **S7-1200 CPU 1212C/1214C** (`8I/6–8Q/2AI`), or **S7-1500 CPU 1511C** (`12I/12Q/2AI`) onto the schematic with live green I/O LEDs, analog pressure/position transmitters (`0–10V` → `0–27648` `%IW64`/`%IW66`), **LAD** (`NO`, `NC`, `P_TRIG`, analog comparators, `TON`/`TOF`/`CTU`) & **SCL** (`NORM_X`/`SCALE_X`), **PLCSIM Watch & Force Table**, live green **Online Monitoring**, `.scl`/Tags CSV export, and a configurable **SIMATIC KTP700 Basic Touch HMI**!
 
 ### 2. Engineering Power Tools
 - **Automatic Cascade Circuit Generator:** Type any cyclic sequence (e.g. `A+ B+ B- C+ C- A-`), and PneumaFlow computes the minimum conflict-free Cascade groups, displays group-switching equations, and generates a complete, ready-to-run ISO 1219-1 schematic on the canvas.
@@ -38,7 +38,7 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 
 ---
 
-## Included Presets (14)
+## Included Presets (15)
 1. `A+ A-` Indirect Control + Meter-Out
 2. Two-Hand Safety (`AND` Gate)
 3. Auto-Reciprocating Cycle (`a0` / `a1`)
@@ -53,6 +53,7 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 12. GRAFCET Auto-Cycle (IEC 60848)
 13. PLC S7-1200: `A+ Dwell A-` (TIA Portal LAD + `TON`)
 14. PLC S7-1200: `A+ B+ B- A-` (TIA Portal SCL)
+15. PLC S7-1200 + Analog AI (`%IW64`/`%IW66`) + KTP700 HMI
 
 ---
 
