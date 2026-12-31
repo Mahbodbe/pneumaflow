@@ -116,7 +116,7 @@ export const App: React.FC = () => {
       return [];
     }
   });
-  const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'file' | 'export' | 'tools' | null>(null);
   const [running, setRunning] = useState(true);
   const [simSpeed, setSimSpeed] = useState<number>(1);
   const [selectTool, setSelectTool] = useState<'pan' | 'box'>('pan');
@@ -1425,22 +1425,71 @@ export const App: React.FC = () => {
           >
             Fit
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setShowCascadeModal(true)}
-            title="Auto-generate conflict-free Cascade circuit from cycle sequence (e.g. A+ B+ B- A-)"
-          >
-            Cascade
-          </button>
-          <button
-            type="button"
-            className={`btn ${activeChallenge ? 'btn-active' : ''}`}
-            onClick={() => setShowLabModal(true)}
-            title="Interactive Engineering Lab & Automated Challenges"
-          >
-            Lab ({completedChallengeIds.length}/{LAB_CHALLENGES.length})
-          </button>
+          <div className="menu-wrap" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`btn ${openMenu === 'tools' || activeChallenge ? 'btn-active' : ''}`}
+              onClick={() => setOpenMenu((m) => (m === 'tools' ? null : 'tools'))}
+            >
+              Tools ▾
+            </button>
+            {openMenu === 'tools' && (
+              <div className="toolbar-dropdown toolbar-dropdown-right">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setShowCascadeModal(true);
+                    setOpenMenu(null);
+                  }}
+                >
+                  Cascade Generator…
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setShowLabModal(true);
+                    setOpenMenu(null);
+                  }}
+                >
+                  Interactive Lab ({completedChallengeIds.length}/{LAB_CHALLENGES.length})…
+                </button>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setLadderMode((v) => !v);
+                    setOpenMenu(null);
+                  }}
+                >
+                  {ladderMode ? '✓ Ladder Overlay' : 'Ladder Overlay'}
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setAudioEnabled((v) => !v);
+                    setOpenMenu(null);
+                  }}
+                >
+                  {audioEnabled ? '✓ Sound Effects' : 'Sound Effects (Muted)'}
+                </button>
+                <div className="dropdown-sep" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  onClick={() => {
+                    setTheme(theme === 'light' ? 'dark' : theme === 'dark' ? 'amoled' : 'light');
+                    setOpenMenu(null);
+                  }}
+                >
+                  Theme: {theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'AMOLED'} (Switch)
+                </button>
+              </div>
+            )}
+          </div>
           {(() => {
             const firstPlc = circuit.components.find((c) => c.type === 'plc-s7-1200');
             if (!firstPlc) return null;
@@ -1484,39 +1533,11 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            className={`btn ${ladderMode ? 'btn-active' : ''}`}
-            onClick={() => setLadderMode((v) => !v)}
-            title="Toggle PLC Ladder symbol overlays (─┤ ├─ / ─( )─)"
-          >
-            Ladder
-          </button>
-          <button
-            type="button"
-            className={`btn ${audioEnabled ? 'btn-active' : ''}`}
-            onClick={() => setAudioEnabled((v) => !v)}
-            title="Toggle synthesized pneumatic exhaust & buzzer sound"
-          >
-            {audioEnabled ? 'Sound' : 'Mute'}
-          </button>
-          <button
-            type="button"
             className={`btn ${showDiagram ? 'btn-active' : ''}`}
             onClick={() => setShowDiagram((s) => !s)}
           >
             Scope
           </button>
-          <select
-            aria-label="Color theme"
-            value={theme}
-            onChange={(e) =>
-              setTheme(e.target.value as 'light' | 'dark' | 'amoled')
-            }
-            className="preset-select theme-select"
-          >
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="amoled">AMOLED</option>
-          </select>
         </div>
       </header>
 

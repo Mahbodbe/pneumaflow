@@ -1210,8 +1210,8 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
             {/* Outer chassis */}
             <rect x="-94" y="-52" width="188" height="104" rx="5" className="iso-box plc-chassis" />
             {/* Top & bottom terminal strips */}
-            <rect x="-86" y="-48" width="172" height="19" rx="2" className="plc-strip" />
-            <rect x="-86" y="29" width="172" height="19" rx="2" className="plc-strip" />
+            <rect x="-88" y="-48" width="176" height="19" rx="2" className="plc-strip" />
+            <rect x="-88" y="29" width="176" height="19" rx="2" className="plc-strip" />
 
             {/* Input terminals + live green LEDs */}
             {inputs.map((id, i) => {
@@ -1229,17 +1229,17 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
             })}
 
             {/* Center CPU faceplate */}
-            <text x="-82" y="-12" className="plc-brand-svg">SIEMENS</text>
-            <text x="-82" y="1" className="plc-model-svg">SIMATIC S7-1200</text>
-            <text x="-82" y="14" className="iso-port-num">
-              {comp.label} • OB1 ({lang})
+            <text x="-84" y="-12" className="plc-brand-svg">SIEMENS</text>
+            <text x="-84" y="1" className="plc-model-svg">SIMATIC S7-1200</text>
+            <text x="-84" y="14" className="iso-port-num">
+              {comp.label} • {lang}
             </text>
             {/* RUN/STOP LED */}
-            <circle cx="52" cy="-14" r="3.2" className={`plc-svg-led ${running ? 'is-on' : ''}`} />
-            <text x="58" y="-11" className="plc-pin-text">{running ? 'RUN' : 'STOP'}</text>
-            {/* Double-click hint */}
-            <text x="82" y="14" textAnchor="end" className="plc-pin-text">
-              2×Click: TIA IDE
+            <circle cx="54" cy="-14" r="3.2" className={`plc-svg-led ${running ? 'is-on' : ''}`} />
+            <text x="60" y="-11" className="plc-pin-text">{running ? 'RUN' : 'STOP'}</text>
+            {/* Double-click hint neatly on middle-right */}
+            <text x="84" y="1" textAnchor="end" className="plc-pin-text">
+              2×Click: TIA
             </text>
 
             {/* Output terminals + live green LEDs */}
@@ -1256,8 +1256,8 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
                 </g>
               );
             })}
-            <text x="-84" y="-32" textAnchor="end" className="plc-pin-text">I0</text>
-            <text x="-84" y="42" textAnchor="end" className="plc-pin-text">Q0</text>
+            <text x="-86" y="-36" textAnchor="start" className="plc-pin-text">I0</text>
+            <text x="-86" y="42" textAnchor="start" className="plc-pin-text">Q0</text>
           </g>
         );
       })()}
