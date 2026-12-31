@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { COMPONENT_SPECS, isElectricComponent } from '../engine/components';
+import { runCircuitErc } from '../engine/erc';
 import { resolveCylinderLimits } from '../engine/solver';
 import type { Circuit, CircuitComponent, SimState } from '../engine/types';
 import { isDirectionalValve, resolveValveConfig } from '../engine/valveConfig';
@@ -55,6 +56,13 @@ export const DiagnosticsBomModal: React.FC<DiagnosticsBomModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'diag' | 'bom'>('diag');
   const [copiedMd, setCopiedMd] = useState(false);
+
+  const ercIssues = useMemo(
+    () => runCircuitErc(circuit, simState),
+    [circuit, simState]
+  );
+  const errorCount = ercIssues.filter((i) => i.severity === 'error').length;
+  const warnCount = ercIssues.filter((i) => i.severity === 'warning').length;
 
   const bomRows = useMemo<BomRow[]>(() => {
     const map = new Map<string, BomRow>();
@@ -174,7 +182,7 @@ export const DiagnosticsBomModal: React.FC<DiagnosticsBomModalProps> = ({
             className={`vc-seg-btn ${tab === 'diag' ? 'is-active' : ''}`}
             onClick={() => setTab('diag')}
           >
-            Live Diagnostics {simState.conflicts.length > 0 ? `(${simState.conflicts.length}!)` : ''}
+            ERC &amp; Diagnostics {ercIssues.length > 0 ? `(${ercIssues.length})` : '✓'}
           </button>
           <button
             type="button"
@@ -191,31 +199,46 @@ export const DiagnosticsBomModal: React.FC<DiagnosticsBomModalProps> = ({
               <span>Pneumatic: <strong>{stats.pneu}</strong></span>
               <span>Electrical: <strong>{stats.elec}</strong></span>
               <span>Connections: <strong>{stats.conns}</strong></span>
-              <span>Sim Time: <strong>{simState.time.toFixed(1)}s</strong></span>
+              <span>Errors: <strong style={{ color: errorCount > 0 ? 'var(--danger)' : undefined }}>{errorCount}</strong></span>
+              <span>Warnings: <strong>{warnCount}</strong></span>
             </div>
 
             <div className="vc-side-panel">
-              <div className="vc-section-title">Signal Conflicts</div>
-              {simState.conflicts.length === 0 ? (
-                <div className="diag-ok">No active signal conflicts detected.</div>
+              <div className="vc-section-title">
+                Circuit Rule Check (ERC)
+              </div>
+              {ercIssues.length === 0 ? (
+                <div className="diag-ok">
+                  ✓ All electrical &amp; pneumatic rule checks passed — no conflicts, shorts, or unlinked tags.
+                </div>
               ) : (
-                <div className="diag-conflict-list">
-                  {simState.conflicts.map((cid) => {
-                    const comp = circuit.components.find((c) => c.id === cid);
-                    return (
-                      <button
-                        key={cid}
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => {
-                          onSelectComponent(cid);
-                          onClose();
-                        }}
-                      >
-                        Conflict on {comp?.label || cid} (Click to inspect)
-                      </button>
-                    );
-                  })}
+                <div className="erc-issue-list">
+                  {ercIssues.map((issue) => (
+                    <div
+                      key={issue.id}
+                      className={`erc-issue-card is-${issue.severity}`}
+                    >
+                      <div className="erc-issue-head">
+                        <span className={`erc-badge is-${issue.severity}`}>
+                          {issue.severity === 'error' ? 'ERROR' : 'WARN'}
+                        </span>
+                        <strong>{issue.title}</strong>
+                        {issue.compId && (
+                          <button
+                            type="button"
+                            className="btn erc-locate-btn"
+                            onClick={() => {
+                              onSelectComponent(issue.compId!);
+                              onClose();
+                            }}
+                          >
+                            Locate
+                          </button>
+                        )}
+                      </div>
+                      <div className="erc-issue-detail">{issue.detail}</div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

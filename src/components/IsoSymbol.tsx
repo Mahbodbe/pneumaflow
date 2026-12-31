@@ -1199,6 +1199,69 @@ export const IsoSymbol: React.FC<IsoSymbolProps> = ({
         </g>
       )}
 
+      {/* SIMATIC S7-1200 PLC MODULE (TIA PORTAL LAD / SCL) */}
+      {comp.type === 'plc-s7-1200' && (() => {
+        const plcRt = runtime?.plcRuntime;
+        const lang = comp.config.plcProgram?.language ?? 'LAD';
+        const inputs = ['I0.0', 'I0.1', 'I0.2', 'I0.3', 'I0.4', 'I0.5', 'I0.6', 'I0.7'];
+        const outputs = ['Q0.0', 'Q0.1', 'Q0.2', 'Q0.3', 'Q0.4', 'Q0.5', 'Q0.6', 'Q0.7'];
+        return (
+          <g>
+            {/* Outer chassis */}
+            <rect x="-94" y="-52" width="188" height="104" rx="5" className="iso-box plc-chassis" />
+            {/* Top & bottom terminal strips */}
+            <rect x="-86" y="-48" width="172" height="19" rx="2" className="plc-strip" />
+            <rect x="-86" y="29" width="172" height="19" rx="2" className="plc-strip" />
+
+            {/* Input terminals + live green LEDs */}
+            {inputs.map((id, i) => {
+              const x = -70 + i * 20;
+              const on = Boolean(plcRt?.inputs[`%${id}`]);
+              return (
+                <g key={id}>
+                  <line x1={x} y1="-56" x2={x} y2="-48" className="iso-stroke" />
+                  <circle cx={x} cy="-41" r="2.8" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
+                  <text x={x} y="-32" textAnchor="middle" className="plc-pin-text">
+                    {`.${i}`}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Center CPU faceplate */}
+            <text x="-82" y="-12" className="plc-brand-svg">SIEMENS</text>
+            <text x="-82" y="1" className="plc-model-svg">SIMATIC S7-1200</text>
+            <text x="-82" y="14" className="iso-port-num">
+              {comp.label} • OB1 ({lang})
+            </text>
+            {/* RUN/STOP LED */}
+            <circle cx="52" cy="-14" r="3.2" className={`plc-svg-led ${running ? 'is-on' : ''}`} />
+            <text x="58" y="-11" className="plc-pin-text">{running ? 'RUN' : 'STOP'}</text>
+            {/* Double-click hint */}
+            <text x="82" y="14" textAnchor="end" className="plc-pin-text">
+              2×Click: TIA IDE
+            </text>
+
+            {/* Output terminals + live green LEDs */}
+            {outputs.map((id, i) => {
+              const x = -70 + i * 20;
+              const on = Boolean(plcRt?.outputs[`%${id}`]);
+              return (
+                <g key={id}>
+                  <text x={x} y="37" textAnchor="middle" className="plc-pin-text">
+                    {`.${i}`}
+                  </text>
+                  <circle cx={x} cy="43" r="2.8" className={`plc-svg-led ${on ? 'is-on' : ''}`} />
+                  <line x1={x} y1="48" x2={x} y2="56" className="iso-stroke" />
+                </g>
+              );
+            })}
+            <text x="-84" y="-32" textAnchor="end" className="plc-pin-text">I0</text>
+            <text x="-84" y="42" textAnchor="end" className="plc-pin-text">Q0</text>
+          </g>
+        );
+      })()}
+
       {/* CANVAS ANNOTATION: TEXT NOTE */}
       {comp.type === 'text-note' && (
         <g>

@@ -129,9 +129,10 @@ const PALETTE_GROUPS: PaletteGroup[] = [
   },
   {
     id: 'grafcet',
-    title: 'GRAFCET (IEC 60848)',
-    defaultOpen: false,
+    title: 'PLC & GRAFCET (TIA / IEC)',
+    defaultOpen: true,
     items: [
+      { key: 'plc-s7-1200', type: 'plc-s7-1200', title: 'SIMATIC S7-1200 PLC (TIA)' },
       {
         key: 'gf-init',
         type: 'grafcet-step',

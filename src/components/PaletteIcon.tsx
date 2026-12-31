@@ -407,6 +407,17 @@ export const PaletteIcon: React.FC<PaletteIconProps> = ({ type }) => {
           <polyline points="9,15 9,9 14,9 14,15 19,15 19,9 23,9" className="iso-stroke-thin" fill="none" />
         </g>
       )}
+
+      {type === 'plc-s7-1200' && (
+        <g>
+          <rect x="4" y="4" width="28" height="16" rx="2" className="iso-box" />
+          <text x="18" y="14.5" textAnchor="middle" className="palette-glyph">PLC</text>
+          <circle cx="8" cy="7" r="1.2" fill="#16a34a" />
+          <circle cx="12" cy="7" r="1.2" fill="#16a34a" />
+          <circle cx="24" cy="17" r="1.2" fill="#16a34a" />
+          <circle cx="28" cy="17" r="1.2" fill="#16a34a" />
+        </g>
+      )}
     </svg>
   );
 };

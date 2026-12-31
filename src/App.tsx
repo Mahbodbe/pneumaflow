@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CascadeGeneratorModal } from './components/CascadeGeneratorModal';
+import { ChallengesModal } from './components/ChallengesModal';
 import { ComponentPalette } from './components/ComponentPalette';
 import { CylinderConfiguratorModal } from './components/CylinderConfiguratorModal';
 import { DiagnosticsBomModal } from './components/DiagnosticsBomModal';
 import { Inspector } from './components/Inspector';
 import { IsoSymbol, type PortHoverInfo } from './components/IsoSymbol';
+import { PlcIdeModal } from './components/PlcIdeModal';
 import { ProjectsModal } from './components/ProjectsModal';
 import { StepDiagram } from './components/StepDiagram';
 import { ValveConfiguratorModal } from './components/ValveConfiguratorModal';
+import {
+  LAB_CHALLENGES,
+  type ChallengeResult,
+  type LabChallenge,
+} from './engine/challenges';
 import {
   COMPONENT_SPECS,
   getComponentPorts,
@@ -15,7 +22,15 @@ import {
   isElectricPort,
   portKey,
 } from './engine/components';
+import { runCircuitErc } from './engine/erc';
 import { PRESET_CIRCUITS } from './engine/presets';
+import {
+  computeConnectionPoints,
+  getComponentObstacleBox,
+  insertWaypointAtPoint,
+  pointsToSvgPath,
+  type Point2D,
+} from './engine/routing';
 import {
   createInitialSimState,
   resetCounterState,
@@ -72,15 +87,6 @@ function snap(v: number): number {
   return Math.round(v / 10) * 10;
 }
 
-function buildOrthogonalPath(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  midOffset = 0
-): string {
-  const midY = (a.y + b.y) / 2 + midOffset;
-  return `M ${a.x} ${a.y} L ${a.x} ${midY} L ${b.x} ${midY} L ${b.x} ${b.y}`;
-}
-
 export const App: React.FC = () => {
   const [circuit, setCircuit] = useState<Circuit>(() => {
     const shared = decodeCircuitFromHash(window.location.hash);
@@ -98,6 +104,18 @@ export const App: React.FC = () => {
   const [showDiagModal, setShowDiagModal] = useState(false);
   const [showCascadeModal, setShowCascadeModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+  const [showLabModal, setShowLabModal] = useState(false);
+  const [activeChallengeId, setActiveChallengeId] = useState<string | null>(null);
+  const [challengeResult, setChallengeResult] = useState<ChallengeResult | null>(null);
+  const [showChallengeHint, setShowChallengeHint] = useState(false);
+  const [completedChallengeIds, setCompletedChallengeIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('pneumaflow-lab-progress-v1');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [openMenu, setOpenMenu] = useState<'file' | 'export' | null>(null);
   const [running, setRunning] = useState(true);
   const [simSpeed, setSimSpeed] = useState<number>(1);
@@ -153,12 +171,26 @@ export const App: React.FC = () => {
     startClientY: number;
     startVb: typeof DEFAULT_VIEWBOX;
   } | null>(null);
-  const wireDragRef = useRef<{
-    connId: string;
-    baseMidY: number;
-    startSnapshot: Circuit;
-    moved: boolean;
-  } | null>(null);
+  const wireDragRef = useRef<
+    | {
+        mode: 'waypoint';
+        connId: string;
+        wpIdx: number;
+        startSnapshot: Circuit;
+        moved: boolean;
+      }
+    | {
+        mode: 'segment';
+        connId: string;
+        segCornerIdxA: number;
+        segCornerIdxB: number;
+        isHoriz: boolean;
+        baseCorners: Point2D[];
+        startSnapshot: Circuit;
+        moved: boolean;
+      }
+    | null
+  >(null);
   const circuitRef = useRef(circuit);
   circuitRef.current = circuit;
   const simSpeedRef = useRef(simSpeed);
@@ -704,15 +736,41 @@ export const App: React.FC = () => {
     }
     if (wireDragRef.current) {
       const pt = clientToSvg(e.clientX, e.clientY);
-      const { connId, baseMidY } = wireDragRef.current;
-      const nextOffset = snap(pt.y - baseMidY);
-      wireDragRef.current.moved = true;
-      setCircuit((c) => ({
-        ...c,
-        connections: c.connections.map((cn) =>
-          cn.id === connId ? { ...cn, midOffset: nextOffset } : cn
-        ),
-      }));
+      const drag = wireDragRef.current;
+      drag.moved = true;
+      if (drag.mode === 'waypoint') {
+        const sx = snap(pt.x);
+        const sy = snap(pt.y);
+        setCircuit((c) => ({
+          ...c,
+          connections: c.connections.map((cn) => {
+            if (cn.id !== drag.connId || !cn.waypoints) return cn;
+            const nextWps = cn.waypoints.map((w, idx) =>
+              idx === drag.wpIdx ? { x: sx, y: sy } : w
+            );
+            return { ...cn, midOffset: undefined, waypoints: nextWps };
+          }),
+        }));
+      } else {
+        const nextWps = drag.baseCorners.map((p) => ({ ...p }));
+        if (drag.isHoriz) {
+          const sy = snap(pt.y);
+          if (nextWps[drag.segCornerIdxA]) nextWps[drag.segCornerIdxA].y = sy;
+          if (nextWps[drag.segCornerIdxB]) nextWps[drag.segCornerIdxB].y = sy;
+        } else {
+          const sx = snap(pt.x);
+          if (nextWps[drag.segCornerIdxA]) nextWps[drag.segCornerIdxA].x = sx;
+          if (nextWps[drag.segCornerIdxB]) nextWps[drag.segCornerIdxB].x = sx;
+        }
+        setCircuit((c) => ({
+          ...c,
+          connections: c.connections.map((cn) =>
+            cn.id === drag.connId
+              ? { ...cn, midOffset: undefined, waypoints: nextWps }
+              : cn
+          ),
+        }));
+      }
       return;
     }
     if (dragRef.current) {
@@ -866,6 +924,12 @@ export const App: React.FC = () => {
     comp: CircuitComponent
   ) => {
     e.stopPropagation();
+    if (comp.type === 'plc-s7-1200') {
+      // Allow opening TIA Portal IDE even while running for Online Monitoring!
+      setSelectedCompId(comp.id);
+      setConfiguringCompId(comp.id);
+      return;
+    }
     if (running) return; // do not open configurator modals while simulation is running
     if (isDirectionalValve(comp.type) || comp.type === 'cylinder-da') {
       setSelectedCompId(comp.id);
@@ -996,6 +1060,19 @@ export const App: React.FC = () => {
     [circuit.components, selectedCompId]
   );
 
+  const selectedConn = useMemo(
+    () => circuit.connections.find((cn) => cn.id === selectedConnId) ?? null,
+    [circuit.connections, selectedConnId]
+  );
+
+  const obstacleBoxes = useMemo(
+    () =>
+      circuit.components
+        .map((comp) => getComponentObstacleBox(comp))
+        .filter((b): b is NonNullable<typeof b> => b !== null),
+    [circuit.components]
+  );
+
   const configuringComp = useMemo(
     () => circuit.components.find((c) => c.id === configuringCompId) ?? null,
     [circuit.components, configuringCompId]
@@ -1015,6 +1092,65 @@ export const App: React.FC = () => {
       circuit.connections.filter((cn) => cn.faultLeak).length,
     [circuit.components, circuit.connections]
   );
+
+  const ercIssues = useMemo(
+    () => runCircuitErc(circuit, simState),
+    [circuit, simState]
+  );
+  const ercErrors = ercIssues.filter((i) => i.severity === 'error').length;
+  const ercWarnings = ercIssues.filter((i) => i.severity === 'warning').length;
+
+  const handleFocusComponent = useCallback((id: string) => {
+    setSelectedCompId(id);
+    setSelectedConnId(null);
+    const target = circuitRef.current.components.find((c) => c.id === id);
+    if (target) {
+      setViewBox((vb) => ({
+        ...vb,
+        x: target.x - vb.w / 2,
+        y: target.y - vb.h / 2,
+      }));
+    }
+  }, [setSelectedCompId]);
+
+  const activeChallenge = useMemo(
+    () => LAB_CHALLENGES.find((c) => c.id === activeChallengeId) ?? null,
+    [activeChallengeId]
+  );
+
+  const handleStartChallenge = (ch: LabChallenge) => {
+    const starter = ch.createStarter();
+    setCircuit(starter);
+    setSimState(createInitialSimState(starter));
+    setUndoStack([]);
+    setRedoStack([]);
+    setSelectedCompIds([]);
+    setSelectedConnId(null);
+    setWiringFrom(null);
+    setActiveChallengeId(ch.id);
+    setChallengeResult(null);
+    setShowChallengeHint(false);
+    setRunning(false);
+    setViewBox(computeCircuitBounds(starter, 42));
+  };
+
+  const handleVerifyChallenge = () => {
+    if (!activeChallenge) return;
+    const res = activeChallenge.verify(circuitRef.current);
+    setChallengeResult(res);
+    if (res.passed) {
+      setCompletedChallengeIds((prev) => {
+        if (prev.includes(activeChallenge.id)) return prev;
+        const next = [...prev, activeChallenge.id];
+        try {
+          localStorage.setItem('pneumaflow-lab-progress-v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
+  };
 
   const handleClearAllFaults = () => {
     commitCircuit((c) => ({
@@ -1297,6 +1433,31 @@ export const App: React.FC = () => {
           >
             Cascade
           </button>
+          <button
+            type="button"
+            className={`btn ${activeChallenge ? 'btn-active' : ''}`}
+            onClick={() => setShowLabModal(true)}
+            title="Interactive Engineering Lab & Automated Challenges"
+          >
+            Lab ({completedChallengeIds.length}/{LAB_CHALLENGES.length})
+          </button>
+          {(() => {
+            const firstPlc = circuit.components.find((c) => c.type === 'plc-s7-1200');
+            if (!firstPlc) return null;
+            return (
+              <button
+                type="button"
+                className="btn btn-plc"
+                onClick={() => {
+                  setSelectedCompId(firstPlc.id);
+                  setConfiguringCompId(firstPlc.id);
+                }}
+                title="Open embedded TIA Portal PLC IDE (LAD / SCL + Live Online Monitoring)"
+              >
+                TIA PLC
+              </button>
+            );
+          })()}
           {activeFaultCount > 0 && (
             <button
               type="button"
@@ -1307,16 +1468,20 @@ export const App: React.FC = () => {
               Faults ({activeFaultCount}) ✕
             </button>
           )}
-          {simState.conflicts.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => setShowDiagModal(true)}
-              title="View active signal conflicts"
-            >
-              Conflict ({simState.conflicts.length})
-            </button>
-          )}
+          <button
+            type="button"
+            className={`btn ${
+              ercErrors > 0 ? 'btn-danger' : ercWarnings > 0 ? 'btn-warn' : ''
+            }`}
+            onClick={() => setShowDiagModal(true)}
+            title="Circuit Rule Check (ERC) & Live Diagnostics"
+          >
+            {ercErrors > 0
+              ? `ERC ${ercErrors}E${ercWarnings > 0 ? `/${ercWarnings}W` : ''}`
+              : ercWarnings > 0
+                ? `ERC ${ercWarnings}W`
+                : 'ERC ✓'}
+          </button>
           <button
             type="button"
             className={`btn ${ladderMode ? 'btn-active' : ''}`}
@@ -1363,6 +1528,67 @@ export const App: React.FC = () => {
             <strong>{circuit.name}</strong>
             <span>PneumaFlow • ISO 1219-1 / IEC 60617</span>
           </div>
+          {activeChallenge && (
+            <div className="lab-banner">
+              <div className="lab-banner-main">
+                <strong>{activeChallenge.title}</strong>
+                <span>{activeChallenge.brief}</span>
+              </div>
+              <div className="lab-banner-actions">
+                <button
+                  type="button"
+                  className="btn btn-active"
+                  onClick={handleVerifyChallenge}
+                >
+                  Verify Solution
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setShowChallengeHint((h) => !h)}
+                >
+                  {showChallengeHint ? 'Hide Hint' : 'Hint'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setActiveChallengeId(null);
+                    setChallengeResult(null);
+                  }}
+                >
+                  Exit Lab
+                </button>
+              </div>
+              {showChallengeHint && (
+                <div className="lab-hint-row">
+                  <strong>Hint:</strong> {activeChallenge.hint}
+                </div>
+              )}
+              {challengeResult && (
+                <div
+                  className={`lab-result-row ${
+                    challengeResult.passed ? 'is-pass' : 'is-fail'
+                  }`}
+                >
+                  <div className="lab-result-summary">
+                    {challengeResult.passed ? '✓ PASS — ' : '✕ FAIL — '}
+                    {challengeResult.summary}
+                  </div>
+                  <div className="lab-checks-inline">
+                    {challengeResult.checks.map((ck, i) => (
+                      <span
+                        key={i}
+                        className={`lab-check-pill ${ck.ok ? 'is-ok' : 'is-bad'}`}
+                      >
+                        {ck.ok ? '✓' : '✕'} {ck.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <div className="canvas-wrap">
             {wiringFrom && (
               <div className="wiring-banner">
@@ -1455,11 +1681,8 @@ export const App: React.FC = () => {
                     simState.energizedPorts?.[kA] || simState.energizedPorts?.[kB]
                   );
                 const isSel = selectedConnId === conn.id;
-                const offset = conn.midOffset ?? 0;
-                const d = buildOrthogonalPath(pA, pB, offset);
-                const midX = (pA.x + pB.x) / 2;
-                const baseMidY = (pA.y + pB.y) / 2;
-                const midY = baseMidY + offset;
+                const pts = computeConnectionPoints(pA, pB, conn, obstacleBoxes);
+                const d = pointsToSvgPath(pts);
 
                 return (
                   <g
@@ -1525,6 +1748,27 @@ export const App: React.FC = () => {
                       setSelectedConnId(conn.id);
                       setSelectedCompIds([]);
                     }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      if (running) return;
+                      const pt = clientToSvg(e.clientX, e.clientY);
+                      const snappedPt = { x: snap(pt.x), y: snap(pt.y) };
+                      commitCircuit((c) => ({
+                        ...c,
+                        connections: c.connections.map((cn) => {
+                          if (cn.id !== conn.id) return cn;
+                          const nextWps = insertWaypointAtPoint(
+                            pA,
+                            pB,
+                            cn.waypoints,
+                            snappedPt
+                          );
+                          return { ...cn, midOffset: undefined, waypoints: nextWps };
+                        }),
+                      }));
+                      setSelectedConnId(conn.id);
+                      setSelectedCompIds([]);
+                    }}
                   >
                     <path d={d} className="pipe-hit">
                       <title>
@@ -1543,7 +1787,7 @@ export const App: React.FC = () => {
                         pressurized ? 'is-pressurized' : ''
                       } ${energized ? 'is-energized' : ''} ${
                         isSel ? 'is-selected' : ''
-                      }`}
+                      } ${conn.faultLeak ? 'is-fault-leak' : ''}`}
                     />
                     {hasFlow && (
                       <path
@@ -1551,34 +1795,87 @@ export const App: React.FC = () => {
                         className={`pipe-flow ${dp < 0 ? 'is-reverse' : ''}`}
                       />
                     )}
-                    {!running && isSel && (
-                      <circle
-                        cx={midX}
-                        cy={midY}
-                        r={5.5}
-                        className="wire-handle"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          wireDragRef.current = {
-                            connId: conn.id,
-                            baseMidY,
-                            startSnapshot: structuredClone(circuitRef.current),
-                            moved: false,
-                          };
-                        }}
-                        onDoubleClick={(e) => {
-                          e.stopPropagation();
-                          commitCircuit((c) => ({
-                            ...c,
-                            connections: c.connections.map((cn) =>
-                              cn.id === conn.id ? { ...cn, midOffset: 0 } : cn
-                            ),
-                          }));
-                        }}
-                      >
-                        <title>Drag vertically to route pipe • Double-click to reset</title>
-                      </circle>
-                    )}
+                    {/* Draggable interior segment handles */}
+                    {!running &&
+                      isSel &&
+                      pts.length >= 4 &&
+                      pts.slice(1, -2).map((segA, idx) => {
+                        const segB = pts[idx + 2];
+                        const len = Math.hypot(segB.x - segA.x, segB.y - segA.y);
+                        if (len < 22) return null;
+                        const isHoriz = Math.abs(segA.y - segB.y) < 0.5;
+                        const sx = (segA.x + segB.x) / 2;
+                        const sy = (segA.y + segB.y) / 2;
+                        const baseCorners = pts.slice(1, -1).map((p) => ({ ...p }));
+                        return (
+                          <rect
+                            key={`seg-${idx}`}
+                            x={sx - 4.5}
+                            y={sy - 4.5}
+                            width={9}
+                            height={9}
+                            rx={1.5}
+                            className={`wire-seg-handle ${isHoriz ? 'is-ns' : 'is-ew'}`}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              wireDragRef.current = {
+                                mode: 'segment',
+                                connId: conn.id,
+                                segCornerIdxA: idx,
+                                segCornerIdxB: idx + 1,
+                                isHoriz,
+                                baseCorners,
+                                startSnapshot: structuredClone(circuitRef.current),
+                                moved: false,
+                              };
+                            }}
+                          >
+                            <title>
+                              Drag {isHoriz ? 'vertically' : 'horizontally'} to route • Double-click pipe to add waypoint
+                            </title>
+                          </rect>
+                        );
+                      })}
+                    {/* Draggable manual waypoint handles */}
+                    {!running &&
+                      isSel &&
+                      conn.waypoints?.map((wp, wpIdx) => (
+                        <circle
+                          key={`wp-${wpIdx}`}
+                          cx={wp.x}
+                          cy={wp.y}
+                          r={5}
+                          className="wire-handle"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            wireDragRef.current = {
+                              mode: 'waypoint',
+                              connId: conn.id,
+                              wpIdx,
+                              startSnapshot: structuredClone(circuitRef.current),
+                              moved: false,
+                            };
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            commitCircuit((c) => ({
+                              ...c,
+                              connections: c.connections.map((cn) => {
+                                if (cn.id !== conn.id || !cn.waypoints) return cn;
+                                const nextWps = cn.waypoints.filter(
+                                  (_, i) => i !== wpIdx
+                                );
+                                return {
+                                  ...cn,
+                                  waypoints: nextWps.length > 0 ? nextWps : undefined,
+                                };
+                              }),
+                            }));
+                          }}
+                        >
+                          <title>Drag waypoint • Double-click to remove</title>
+                        </circle>
+                      ))}
                   </g>
                 );
               })}
@@ -1628,8 +1925,11 @@ export const App: React.FC = () => {
         <Inspector
           selected={selectedComp}
           selectedCount={selectedCompIds.length}
+          selectedConn={selectedConn}
+          circuit={circuit}
           runtime={selectedComp ? simState.compStates[selectedComp.id] : undefined}
           portPressures={simState.portPressures}
+          energizedPorts={simState.energizedPorts}
           running={running}
           onUpdate={handleUpdateComponent}
           onDuplicate={handleDuplicateComponent}
@@ -1640,14 +1940,48 @@ export const App: React.FC = () => {
           onToggleManual={handleButtonDown}
           onResetCounter={handleResetCounter}
           onOpenConfigurator={(id) => setConfiguringCompId(id)}
+          onResetConnRoute={(connId) =>
+            commitCircuit((c) => ({
+              ...c,
+              connections: c.connections.map((cn) =>
+                cn.id === connId
+                  ? { ...cn, midOffset: undefined, waypoints: undefined }
+                  : cn
+              ),
+            }))
+          }
+          onToggleConnLeak={(connId) =>
+            commitCircuit((c) => ({
+              ...c,
+              connections: c.connections.map((cn) =>
+                cn.id === connId ? { ...cn, faultLeak: !cn.faultLeak } : cn
+              ),
+            }))
+          }
+          onDeleteConn={(connId) => {
+            commitCircuit((c) => ({
+              ...c,
+              connections: c.connections.filter((cn) => cn.id !== connId),
+            }));
+            setSelectedConnId(null);
+          }}
         />
       </div>
+
+      {showLabModal && (
+        <ChallengesModal
+          completedIds={completedChallengeIds}
+          activeChallengeId={activeChallengeId}
+          onStartChallenge={handleStartChallenge}
+          onClose={() => setShowLabModal(false)}
+        />
+      )}
 
       {showDiagModal && (
         <DiagnosticsBomModal
           circuit={circuit}
           simState={simState}
-          onSelectComponent={(id) => setSelectedCompId(id)}
+          onSelectComponent={handleFocusComponent}
           onClose={() => setShowDiagModal(false)}
         />
       )}
@@ -1692,6 +2026,16 @@ export const App: React.FC = () => {
         <CylinderConfiguratorModal
           comp={configuringComp}
           onApply={handleUpdateComponent}
+          onClose={() => setConfiguringCompId(null)}
+        />
+      )}
+
+      {configuringComp && configuringComp.type === 'plc-s7-1200' && (
+        <PlcIdeModal
+          comp={configuringComp}
+          runtime={simState.compStates[configuringComp.id]}
+          running={running}
+          onUpdateConfig={(id, patch) => handleUpdateComponent(id, patch)}
           onClose={() => setConfiguringCompId(null)}
         />
       )}

@@ -1,10 +1,12 @@
 import React from 'react';
-import { COMPONENT_SPECS, portKey } from '../engine/components';
+import { COMPONENT_SPECS, isElectricPort, portKey } from '../engine/components';
 import { resolveCylinderLimits } from '../engine/solver';
 import type {
+  Circuit,
   CircuitComponent,
   ComponentConfig,
   ComponentRuntimeState,
+  Connection,
   ContactType,
   FaultKind,
   LampColor,
@@ -24,8 +26,11 @@ import {
 interface InspectorProps {
   selected: CircuitComponent | null;
   selectedCount: number;
+  selectedConn: Connection | null;
+  circuit: Circuit;
   runtime?: ComponentRuntimeState;
   portPressures: Record<string, number>;
+  energizedPorts?: Record<string, boolean>;
   running: boolean;
   onUpdate: (
     id: string,
@@ -46,6 +51,9 @@ interface InspectorProps {
   onToggleManual: (comp: CircuitComponent, side: 'left' | 'right') => void;
   onResetCounter: (id: string) => void;
   onOpenConfigurator: (compId: string) => void;
+  onResetConnRoute: (connId: string) => void;
+  onToggleConnLeak: (connId: string) => void;
+  onDeleteConn: (connId: string) => void;
 }
 
 function summarizeSide(side: ValveSideConfig): string {
@@ -68,8 +76,11 @@ function summarizeSide(side: ValveSideConfig): string {
 export const Inspector: React.FC<InspectorProps> = ({
   selected,
   selectedCount,
+  selectedConn,
+  circuit,
   runtime,
   portPressures,
+  energizedPorts,
   running,
   onUpdate,
   onDuplicate,
@@ -80,6 +91,9 @@ export const Inspector: React.FC<InspectorProps> = ({
   onToggleManual,
   onResetCounter,
   onOpenConfigurator,
+  onResetConnRoute,
+  onToggleConnLeak,
+  onDeleteConn,
 }) => {
   if (selectedCount > 1) {
     return (
@@ -127,6 +141,74 @@ export const Inspector: React.FC<InspectorProps> = ({
             Delete All
           </button>
         </div>
+      </aside>
+    );
+  }
+
+  if (!selected && selectedConn) {
+    const cFrom = circuit.components.find((c) => c.id === selectedConn.fromComp);
+    const cTo = circuit.components.find((c) => c.id === selectedConn.toComp);
+    const isElec =
+      Boolean(cFrom && isElectricPort(cFrom, selectedConn.fromPort)) &&
+      Boolean(cTo && isElectricPort(cTo, selectedConn.toPort));
+    const kA = portKey(selectedConn.fromComp, selectedConn.fromPort);
+    const kB = portKey(selectedConn.toComp, selectedConn.toPort);
+    const maxP = Math.max(portPressures[kA] ?? 0, portPressures[kB] ?? 0);
+    const energized = Boolean(energizedPorts?.[kA] || energizedPorts?.[kB]);
+    const wpCount = selectedConn.waypoints?.length ?? 0;
+    const hasCustomRoute = wpCount > 0 || Boolean(selectedConn.midOffset);
+
+    return (
+      <aside className="inspector">
+        <div className="panel-title">{isElec ? 'Electrical Wire' : 'Pneumatic Pipe'}</div>
+        {running && (
+          <div className="running-lock-banner">Running — Pause to route/delete</div>
+        )}
+        <div className="telemetry-box">
+          <div>
+            From: <strong>{cFrom?.label ?? selectedConn.fromComp}:{selectedConn.fromPort}</strong>
+          </div>
+          <div>
+            To: <strong>{cTo?.label ?? selectedConn.toComp}:{selectedConn.toPort}</strong>
+          </div>
+          <div>
+            State:{' '}
+            <strong>
+              {isElec ? (energized ? '24.0 V DC' : '0 V / Open') : `${maxP.toFixed(2)} bar`}
+            </strong>
+          </div>
+          <div>
+            Routing: <strong>{hasCustomRoute ? `Manual (${wpCount} wp)` : 'Auto Orthogonal'}</strong>
+          </div>
+        </div>
+        <div className="inspector-hint">
+          Drag square handles on segments, or double-click the line to add a waypoint. Double-click a circle waypoint to remove it.
+        </div>
+        {!isElec && (
+          <button
+            type="button"
+            className={`btn full-width ${selectedConn.faultLeak ? 'btn-danger' : ''}`}
+            onClick={() => onToggleConnLeak(selectedConn.id)}
+          >
+            {selectedConn.faultLeak ? 'Clear Pipe Leak Fault' : 'Inject Pipe Leak Fault'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn full-width"
+          disabled={running || !hasCustomRoute}
+          onClick={() => onResetConnRoute(selectedConn.id)}
+        >
+          Reset Route (Auto)
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger full-width"
+          disabled={running}
+          onClick={() => onDeleteConn(selectedConn.id)}
+        >
+          Delete Connection
+        </button>
       </aside>
     );
   }
@@ -1017,6 +1099,44 @@ export const Inspector: React.FC<InspectorProps> = ({
           <div>Current: <strong>{runtime?.currentMa ?? 0} mA</strong></div>
         </div>
       )}
+
+      {selected.type === 'plc-s7-1200' && (() => {
+        const prog = selected.config.plcProgram;
+        const plcRt = runtime?.plcRuntime;
+        const activeIn = plcRt
+          ? Object.entries(plcRt.inputs)
+              .filter(([, v]) => v)
+              .map(([k]) => k)
+          : [];
+        const activeOut = plcRt
+          ? Object.entries(plcRt.outputs)
+              .filter(([, v]) => v)
+              .map(([k]) => k)
+          : [];
+        return (
+          <>
+            <button
+              type="button"
+              className="btn btn-active full-width"
+              onClick={() => onOpenConfigurator(selected.id)}
+            >
+              {running ? 'Monitor TIA Portal IDE (Live)…' : 'Open TIA Portal IDE (OB1)…'}
+            </button>
+            <div className="telemetry-box">
+              <div>CPU: <strong>SIMATIC S7-1200 (1214C)</strong></div>
+              <div>Language: <strong>{prog?.language ?? 'LAD'}</strong> ({prog?.networks.length ?? 0} NW)</div>
+              <div>Active I: <strong>{activeIn.length > 0 ? activeIn.join(', ') : 'None'}</strong></div>
+              <div>Active Q: <strong>{activeOut.length > 0 ? activeOut.join(', ') : 'None'}</strong></div>
+              {plcRt?.sclError && (
+                <div className="conflict-inline">SCL Error: {plcRt.sclError}</div>
+              )}
+            </div>
+            <div className="inspector-hint">
+              Double-click the PLC anytime (even while running) to edit LAD/SCL or watch live green Online Monitoring.
+            </div>
+          </>
+        );
+      })()}
 
       {selected.type === 'grafcet-step' && (
         <>

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { decodeCircuitFromHash, encodeCircuitToHash } from '../utils/shareUrl';
 import { generateCascadeCircuit } from './cascadeGenerator';
+import { LAB_CHALLENGES } from './challenges';
 import { getComponentPorts, getPortWorldPos } from './components';
+import { runCircuitErc } from './erc';
 import { PRESET_CIRCUITS } from './presets';
+import { computeConnectionPoints, insertWaypointAtPoint } from './routing';
 import {
   createInitialSimState,
   setManualButton,
@@ -909,5 +912,136 @@ describe('PneumaFlow Nodal Pneumatic Solver', () => {
     expect(state.compStates['lamp'].energized).toBe(true);
     expect(state.compStates['volt'].voltage).toBe(24);
     expect(state.compStates['amp'].currentMa).toBeGreaterThan(0);
+  });
+
+  it('auto-routes orthogonally around obstacles and respects manual waypoints', () => {
+    const obstacle = { id: 'mid-valve', x1: 120, y1: 80, x2: 200, y2: 120 };
+    const pts = computeConnectionPoints(
+      { x: 100, y: 100 },
+      { x: 220, y: 100 },
+      { fromComp: 'a', toComp: 'b' },
+      [obstacle]
+    );
+    // Must detour above (y <= 70) or below (y >= 130) the obstacle at y=[80..120]
+    const detoured = pts.some((p) => p.y <= 70 || p.y >= 130);
+    expect(detoured).toBe(true);
+
+    // Every segment must be strictly orthogonal
+    for (let i = 0; i < pts.length - 1; i++) {
+      const sameX = Math.abs(pts[i].x - pts[i + 1].x) < 0.5;
+      const sameY = Math.abs(pts[i].y - pts[i + 1].y) < 0.5;
+      expect(sameX || sameY).toBe(true);
+    }
+
+    // Manual waypoints pass through inserted waypoint orthogonally
+    const wps = insertWaypointAtPoint(
+      { x: 0, y: 0 },
+      { x: 200, y: 100 },
+      undefined,
+      { x: 80, y: 140 }
+    );
+    const manualPts = computeConnectionPoints(
+      { x: 0, y: 0 },
+      { x: 200, y: 100 },
+      { fromComp: 'a', toComp: 'b', waypoints: wps },
+      []
+    );
+    expect(manualPts.some((p) => p.x === 80 && p.y === 140)).toBe(true);
+  });
+
+  it('detects 24V-0V short circuit, orphan solenoids, and missing limit tags via ERC', () => {
+    const badCircuit = {
+      id: 'erc-bad',
+      name: 'ERC Bad',
+      description: 'Intentional ERC issues',
+      components: [
+        { id: 'p24', type: 'elec-24v' as const, label: '+24V', x: 0, y: 0, config: {} },
+        { id: 'p0', type: 'elec-0v' as const, label: '0V', x: 0, y: 80, config: {} },
+        { id: 'sol', type: 'elec-solenoid' as const, label: 'Y9', x: 100, y: 40, config: { coilTag: 'Y9' } },
+        { id: 'ct', type: 'elec-contact' as const, label: 'z9', x: 180, y: 40, config: { linkTag: 'z9', contactType: 'NO' as const } },
+      ],
+      connections: [
+        { id: 'short', fromComp: 'p24', fromPort: 'out', toComp: 'p0', toPort: 'in' },
+      ],
+    };
+    const issues = runCircuitErc(badCircuit);
+    expect(issues.some((i) => i.code === 'ERC_SHORT_24V_0V')).toBe(true);
+    expect(issues.some((i) => i.code === 'ERC_ORPHAN_SOLENOID')).toBe(true);
+    expect(issues.some((i) => i.code === 'ERC_MISSING_LINK_TAG')).toBe(true);
+    expect(issues.some((i) => i.code === 'ERC_FLOATING_COIL')).toBe(true);
+
+    // Every built-in preset should have zero ERC errors
+    for (const preset of PRESET_CIRCUITS) {
+      const pIssues = runCircuitErc(preset);
+      const pErrors = pIssues.filter((i) => i.severity === 'error');
+      expect(pErrors, `Preset ${preset.id} had ERC errors`).toHaveLength(0);
+    }
+  });
+
+  it('executes SIMATIC S7-1200 LAD + TON Dwell preset (Preset 13) end-to-end', () => {
+    const preset = PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-lad-dwell')!;
+    expect(preset).toBeDefined();
+    let state = createInitialSimState(preset);
+    state = setManualButton(state, 'swStart', true);
+
+    let extended = false;
+    let retractedAfterExtend = false;
+    for (let i = 0; i < 200; i++) {
+      state = stepSimulation(preset, state, 0.02);
+      const pos = state.compStates['cylA'].position;
+      if (pos > 0.92) extended = true;
+      if (extended && pos < 0.08) retractedAfterExtend = true;
+    }
+    expect(extended).toBe(true);
+    expect(retractedAfterExtend).toBe(true);
+    expect(state.compStates['lamp1'].energized).toBe(true);
+    expect(state.conflicts).toHaveLength(0);
+  });
+
+  it('executes SIMATIC S7-1200 SCL A+ B+ B- A- preset (Preset 14) conflict-free', () => {
+    const preset = PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-scl-abba')!;
+    expect(preset).toBeDefined();
+    let state = createInitialSimState(preset);
+    state = setManualButton(state, 'swStart', true);
+
+    let aOut = false;
+    let bOut = false;
+    let bIn = false;
+    let aIn = false;
+    for (let i = 0; i < 260; i++) {
+      state = stepSimulation(preset, state, 0.02);
+      const a = state.compStates['cylA'].position;
+      const b = state.compStates['cylB'].position;
+      if (!aOut && a > 0.92) aOut = true;
+      if (aOut && !bOut && b > 0.92) bOut = true;
+      if (bOut && !bIn && b < 0.08) bIn = true;
+      if (bIn && !aIn && a < 0.08) aIn = true;
+    }
+    expect(aOut).toBe(true);
+    expect(bOut).toBe(true);
+    expect(bIn).toBe(true);
+    expect(aIn).toBe(true);
+    expect(state.compStates['plc2'].plcRuntime?.sclError).toBeUndefined();
+    expect(state.conflicts).toHaveLength(0);
+  });
+
+  it('verifies Interactive Lab Challenges fail on broken starters and pass on valid solutions', () => {
+    // Challenge 1: Stuck cylinder starter must fail, clean preset must pass
+    const ch1 = LAB_CHALLENGES.find((c) => c.id === 'ch-1-fault-finding')!;
+    expect(ch1.verify(ch1.createStarter()).passed).toBe(false);
+    const ch1Solved = PRESET_CIRCUITS.find((p) => p.id === 'indirect-meter-out')!;
+    expect(ch1.verify(ch1Solved).passed).toBe(true);
+
+    // Challenge 3: Broken LAD PLC starter must fail, full Preset 13 must pass
+    const ch3 = LAB_CHALLENGES.find((c) => c.id === 'ch-3-plc-lad-fix')!;
+    expect(ch3.verify(ch3.createStarter()).passed).toBe(false);
+    const ch3Solved = PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-lad-dwell')!;
+    expect(ch3.verify(ch3Solved).passed).toBe(true);
+
+    // Challenge 4: Incomplete SCL starter must fail, full Preset 14 must pass
+    const ch4 = LAB_CHALLENGES.find((c) => c.id === 'ch-4-plc-scl-abba')!;
+    expect(ch4.verify(ch4.createStarter()).passed).toBe(false);
+    const ch4Solved = PRESET_CIRCUITS.find((p) => p.id === 'plc-s7-scl-abba')!;
+    expect(ch4.verify(ch4Solved).passed).toBe(true);
   });
 });

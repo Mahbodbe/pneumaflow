@@ -5,6 +5,13 @@ import {
   isGrafcetComponent,
   portKey,
 } from './components';
+import {
+  createDefaultPlcProgram,
+  createInitialPlcRuntime,
+  executePlcScan,
+  PLC_INPUT_ADDRS,
+  PLC_OUTPUT_ADDRS,
+} from './plcEngine';
 import type {
   Circuit,
   CircuitComponent,
@@ -356,6 +363,15 @@ export function stepSimulation(
             compStates[comp.id].logicOut
           ) {
             seeds24.push(portKey(comp.id, 'Q'));
+          } else if (comp.type === 'plc-s7-1200') {
+            const plcRt = compStates[comp.id].plcRuntime;
+            if (plcRt) {
+              for (const qAddr of PLC_OUTPUT_ADDRS) {
+                if (plcRt.outputs[qAddr]) {
+                  seeds24.push(portKey(comp.id, qAddr.slice(1)));
+                }
+              }
+            }
           }
         }
 
@@ -615,6 +631,26 @@ export function stepSimulation(
             else if (setIn) out = true;
             compStates[comp.id].logicOut = out;
             compStates[comp.id].energized = out;
+          } else if (comp.type === 'plc-s7-1200' && isLastPass) {
+            const prog = comp.config.plcProgram ?? createDefaultPlcProgram();
+            const physIn: Record<string, boolean> = {};
+            for (const iAddr of PLC_INPUT_ADDRS) {
+              const portId = iAddr.slice(1); // 'I0.0'
+              physIn[iAddr] = reach24.has(portKey(comp.id, portId));
+            }
+            const nextRt = executePlcScan(
+              prog,
+              compStates[comp.id].plcRuntime ?? createInitialPlcRuntime(),
+              physIn,
+              subDt
+            );
+            compStates[comp.id].plcRuntime = nextRt;
+            compStates[comp.id].energized = true;
+            for (const qAddr of PLC_OUTPUT_ADDRS) {
+              if (nextRt.outputs[qAddr]) {
+                reach24.add(portKey(comp.id, qAddr.slice(1)));
+              }
+            }
           }
         }
         activeRelays = nextRelays;

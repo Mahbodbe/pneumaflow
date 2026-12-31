@@ -1069,4 +1069,255 @@ export const PRESET_CIRCUITS: Circuit[] = [
       { id: 'gf8', fromComp: 't3', fromPort: 'out', toComp: 's0', toPort: 'in', midOffset: -195 },
     ],
   },
+  {
+    id: 'plc-s7-lad-dwell',
+    name: '13. PLC S7-1200: A+ Dwell A- (LAD + TON)',
+    description:
+      'SIMATIC S7-1200 programmed in TIA Portal LAD: toggle Start (%I0.0) to extend Cylinder A via %Q0.0 (Y1), dwell 0.6s on TON T1 at a1 (%I0.2), then retract via %Q0.1 (Y2). Click "TIA PLC" while running for live green Online Monitoring!',
+    components: [
+      { id: 'src', type: 'air-source', label: '6 bar', x: 150, y: 360, config: { supplyBar: 6 } },
+      {
+        id: 'v52',
+        type: 'valve-52',
+        label: '5/2 Y1/Y2',
+        x: 150,
+        y: 250,
+        config: {
+          valveBody: '5/2',
+          leftActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y1' },
+          rightActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y2' },
+        },
+      },
+      { id: 'cylA', type: 'cylinder-da', label: 'Cyl A', x: 150, y: 120, config: { strokeLabel: 'A', limitStart: 'a0', limitEnd: 'a1' } },
+      { id: 'p24', type: 'elec-24v', label: '+24V', x: 430, y: 40, config: {} },
+      { id: 'swStart', type: 'elec-switch', label: 'Start', x: 390, y: 120, config: { contactType: 'NO', detent: true } },
+      { id: 'ctA0', type: 'elec-contact', label: 'a0', x: 450, y: 120, config: { contactType: 'NO', linkTag: 'a0' } },
+      { id: 'ctA1', type: 'elec-contact', label: 'a1', x: 510, y: 120, config: { contactType: 'NO', linkTag: 'a1' } },
+      {
+        id: 'plc1',
+        type: 'plc-s7-1200',
+        label: 'CPU 1214C',
+        x: 500,
+        y: 260,
+        config: {
+          plcProgram: {
+            language: 'LAD',
+            tags: [
+              { name: 'Start', address: '%I0.0', comment: 'Start Cycle (Detent)' },
+              { name: 'a0', address: '%I0.1', comment: 'Cyl A Retracted' },
+              { name: 'a1', address: '%I0.2', comment: 'Cyl A Extended' },
+              { name: 'Y1', address: '%Q0.0', comment: 'Extend Solenoid' },
+              { name: 'Y2', address: '%Q0.1', comment: 'Retract Solenoid' },
+              { name: 'RunLamp', address: '%Q0.2', comment: 'Cycle Active LED' },
+            ],
+            networks: [
+              {
+                id: 'nw1',
+                title: 'Extend Cylinder A when Start & a0',
+                branches: [
+                  [
+                    { id: 'n1e1', kind: 'NO', operand: 'Start' },
+                    { id: 'n1e2', kind: 'NO', operand: 'a0' },
+                  ],
+                ],
+                coilKind: 'SET',
+                coilOperand: 'Y1',
+              },
+              {
+                id: 'nw2',
+                title: 'Dwell Timer (TON 0.6s) at a1',
+                branches: [[{ id: 'n2e1', kind: 'NO', operand: 'a1' }]],
+                coilKind: 'TON',
+                coilOperand: 'T1',
+                preset: 0.6,
+              },
+              {
+                id: 'nw3',
+                title: 'Release Y1 after Dwell T1',
+                branches: [[{ id: 'n3e1', kind: 'NO', operand: 'T1.Q' }]],
+                coilKind: 'RESET',
+                coilOperand: 'Y1',
+              },
+              {
+                id: 'nw4',
+                title: 'Retract Cylinder A (Y2) after Dwell T1',
+                branches: [[{ id: 'n4e1', kind: 'NO', operand: 'T1.Q' }]],
+                coilKind: 'SET',
+                coilOperand: 'Y2',
+              },
+              {
+                id: 'nw5',
+                title: 'Reset Y2 when returned to a0',
+                branches: [[{ id: 'n5e1', kind: 'NO', operand: 'a0' }]],
+                coilKind: 'RESET',
+                coilOperand: 'Y2',
+              },
+              {
+                id: 'nw6',
+                title: 'Run Indicator Lamp',
+                branches: [[{ id: 'n6e1', kind: 'NO', operand: 'Start' }]],
+                coilKind: 'OUT',
+                coilOperand: 'RunLamp',
+              },
+            ],
+            sclCode: `// Equivalent TIA Portal SCL
+IF "Start" AND "a0" THEN
+  "Y1" := TRUE;
+  "Y2" := FALSE;
+END_IF;
+TON("T1", IN := "a1", PT := T#0.6s);
+IF "T1".Q THEN
+  "Y1" := FALSE;
+  "Y2" := TRUE;
+END_IF;
+"RunLamp" := "Start";`,
+          },
+        },
+      },
+      { id: 'solY1', type: 'elec-solenoid', label: 'Y1', x: 410, y: 390, config: { coilTag: 'Y1' } },
+      { id: 'solY2', type: 'elec-solenoid', label: 'Y2', x: 480, y: 390, config: { coilTag: 'Y2' } },
+      { id: 'lamp1', type: 'elec-lamp', label: 'H1', x: 550, y: 390, config: { lampColor: 'green' } },
+      { id: 'p0', type: 'elec-0v', label: '0V', x: 480, y: 470, config: {} },
+    ],
+    connections: [
+      { id: 'plp1', fromComp: 'src', fromPort: '1', toComp: 'v52', toPort: '1' },
+      { id: 'plp2', fromComp: 'v52', fromPort: '4', toComp: 'cylA', toPort: 'A' },
+      { id: 'plp3', fromComp: 'v52', fromPort: '2', toComp: 'cylA', toPort: 'B' },
+      { id: 'ple1', fromComp: 'p24', fromPort: 'out', toComp: 'swStart', toPort: 'top' },
+      { id: 'ple2', fromComp: 'p24', fromPort: 'out', toComp: 'ctA0', toPort: 'top' },
+      { id: 'ple3', fromComp: 'p24', fromPort: 'out', toComp: 'ctA1', toPort: 'top' },
+      { id: 'ple4', fromComp: 'swStart', fromPort: 'bot', toComp: 'plc1', toPort: 'I0.0' },
+      { id: 'ple5', fromComp: 'ctA0', fromPort: 'bot', toComp: 'plc1', toPort: 'I0.1' },
+      { id: 'ple6', fromComp: 'ctA1', fromPort: 'bot', toComp: 'plc1', toPort: 'I0.2' },
+      { id: 'ple7', fromComp: 'plc1', fromPort: 'Q0.0', toComp: 'solY1', toPort: 'A1' },
+      { id: 'ple8', fromComp: 'plc1', fromPort: 'Q0.1', toComp: 'solY2', toPort: 'A1' },
+      { id: 'ple9', fromComp: 'plc1', fromPort: 'Q0.2', toComp: 'lamp1', toPort: 'X1' },
+      { id: 'ple10', fromComp: 'solY1', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'ple11', fromComp: 'solY2', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'ple12', fromComp: 'lamp1', fromPort: 'X2', toComp: 'p0', toPort: 'in' },
+    ],
+  },
+  {
+    id: 'plc-s7-scl-abba',
+    name: '14. PLC S7-1200: A+ B+ B- A- (SCL)',
+    description:
+      'Dual-cylinder A+ B+ B- A- cycle programmed in TIA Portal SCL (Structured Control Language) on SIMATIC S7-1200. Toggle Start (%I0.0) and open "TIA PLC" to edit SCL live!',
+    components: [
+      { id: 'src', type: 'air-source', label: '6 bar', x: 180, y: 390, config: { supplyBar: 6 } },
+      {
+        id: 'vA',
+        type: 'valve-52',
+        label: '1V1 (A)',
+        x: 110,
+        y: 260,
+        config: {
+          valveBody: '5/2',
+          leftActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y1' },
+          rightActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y2' },
+        },
+      },
+      {
+        id: 'vB',
+        type: 'valve-52',
+        label: '2V1 (B)',
+        x: 270,
+        y: 260,
+        config: {
+          valveBody: '5/2',
+          leftActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y3' },
+          rightActuation: { manual: 'none', mechanical: 'none', pneumaticElectric: 'solenoid', springReturn: false, solenoidLabel: 'Y4' },
+        },
+      },
+      { id: 'cylA', type: 'cylinder-da', label: 'Cyl A', x: 110, y: 120, config: { strokeLabel: 'A', limitStart: 'a0', limitEnd: 'a1' } },
+      { id: 'cylB', type: 'cylinder-da', label: 'Cyl B', x: 290, y: 120, config: { strokeLabel: 'B', limitStart: 'b0', limitEnd: 'b1' } },
+      { id: 'p24', type: 'elec-24v', label: '+24V', x: 560, y: 30, config: {} },
+      { id: 'swStart', type: 'elec-switch', label: 'Start', x: 470, y: 110, config: { contactType: 'NO', detent: true } },
+      { id: 'ctA0', type: 'elec-contact', label: 'a0', x: 520, y: 110, config: { contactType: 'NO', linkTag: 'a0' } },
+      { id: 'ctA1', type: 'elec-contact', label: 'a1', x: 570, y: 110, config: { contactType: 'NO', linkTag: 'a1' } },
+      { id: 'ctB0', type: 'elec-contact', label: 'b0', x: 620, y: 110, config: { contactType: 'NO', linkTag: 'b0' } },
+      { id: 'ctB1', type: 'elec-contact', label: 'b1', x: 670, y: 110, config: { contactType: 'NO', linkTag: 'b1' } },
+      {
+        id: 'plc2',
+        type: 'plc-s7-1200',
+        label: 'S7-1200 SCL',
+        x: 590,
+        y: 260,
+        config: {
+          plcProgram: {
+            language: 'SCL',
+            tags: [
+              { name: 'Start', address: '%I0.0', comment: 'Start Cycle' },
+              { name: 'a0', address: '%I0.1', comment: 'Cyl A Home' },
+              { name: 'a1', address: '%I0.2', comment: 'Cyl A Out' },
+              { name: 'b0', address: '%I0.3', comment: 'Cyl B Home' },
+              { name: 'b1', address: '%I0.4', comment: 'Cyl B Out' },
+              { name: 'Y1', address: '%Q0.0', comment: 'A+' },
+              { name: 'Y2', address: '%Q0.1', comment: 'A-' },
+              { name: 'Y3', address: '%Q0.2', comment: 'B+' },
+              { name: 'Y4', address: '%Q0.3', comment: 'B-' },
+              { name: 'S1', address: '%M0.0', comment: 'Step 1: A+' },
+              { name: 'S2', address: '%M0.1', comment: 'Step 2: B+' },
+              { name: 'S3', address: '%M0.2', comment: 'Step 3: B-' },
+              { name: 'S4', address: '%M0.3', comment: 'Step 4: A-' },
+            ],
+            networks: [],
+            sclCode: `// SIMATIC S7-1200 SCL — Conflict-Free A+ B+ B- A-
+IF NOT "S1" AND NOT "S2" AND NOT "S3" AND NOT "S4" THEN
+  IF "Start" AND "a0" AND "b0" THEN
+    "S1" := TRUE;
+  END_IF;
+ELSIF "S1" AND "a1" THEN
+  "S1" := FALSE;
+  "S2" := TRUE;
+ELSIF "S2" AND "b1" THEN
+  "S2" := FALSE;
+  "S3" := TRUE;
+ELSIF "S3" AND "b0" THEN
+  "S3" := FALSE;
+  "S4" := TRUE;
+ELSIF "S4" AND "a0" THEN
+  "S4" := FALSE;
+END_IF;
+
+// Drive Valve Solenoids
+"Y1" := "S1";
+"Y3" := "S2";
+"Y4" := "S3";
+"Y2" := "S4";`,
+          },
+        },
+      },
+      { id: 'solY1', type: 'elec-solenoid', label: 'Y1', x: 480, y: 390, config: { coilTag: 'Y1' } },
+      { id: 'solY2', type: 'elec-solenoid', label: 'Y2', x: 550, y: 390, config: { coilTag: 'Y2' } },
+      { id: 'solY3', type: 'elec-solenoid', label: 'Y3', x: 620, y: 390, config: { coilTag: 'Y3' } },
+      { id: 'solY4', type: 'elec-solenoid', label: 'Y4', x: 690, y: 390, config: { coilTag: 'Y4' } },
+      { id: 'p0', type: 'elec-0v', label: '0V', x: 585, y: 470, config: {} },
+    ],
+    connections: [
+      { id: 'sp1', fromComp: 'src', fromPort: '1', toComp: 'vA', toPort: '1' },
+      { id: 'sp2', fromComp: 'src', fromPort: '1', toComp: 'vB', toPort: '1' },
+      { id: 'sp3', fromComp: 'vA', fromPort: '4', toComp: 'cylA', toPort: 'A' },
+      { id: 'sp4', fromComp: 'vA', fromPort: '2', toComp: 'cylA', toPort: 'B' },
+      { id: 'sp5', fromComp: 'vB', fromPort: '4', toComp: 'cylB', toPort: 'A' },
+      { id: 'sp6', fromComp: 'vB', fromPort: '2', toComp: 'cylB', toPort: 'B' },
+      { id: 'se1', fromComp: 'p24', fromPort: 'out', toComp: 'swStart', toPort: 'top' },
+      { id: 'se2', fromComp: 'p24', fromPort: 'out', toComp: 'ctA0', toPort: 'top' },
+      { id: 'se3', fromComp: 'p24', fromPort: 'out', toComp: 'ctA1', toPort: 'top' },
+      { id: 'se4', fromComp: 'p24', fromPort: 'out', toComp: 'ctB0', toPort: 'top' },
+      { id: 'se5', fromComp: 'p24', fromPort: 'out', toComp: 'ctB1', toPort: 'top' },
+      { id: 'se6', fromComp: 'swStart', fromPort: 'bot', toComp: 'plc2', toPort: 'I0.0' },
+      { id: 'se7', fromComp: 'ctA0', fromPort: 'bot', toComp: 'plc2', toPort: 'I0.1' },
+      { id: 'se8', fromComp: 'ctA1', fromPort: 'bot', toComp: 'plc2', toPort: 'I0.2' },
+      { id: 'se9', fromComp: 'ctB0', fromPort: 'bot', toComp: 'plc2', toPort: 'I0.3' },
+      { id: 'se10', fromComp: 'ctB1', fromPort: 'bot', toComp: 'plc2', toPort: 'I0.4' },
+      { id: 'se11', fromComp: 'plc2', fromPort: 'Q0.0', toComp: 'solY1', toPort: 'A1' },
+      { id: 'se12', fromComp: 'plc2', fromPort: 'Q0.1', toComp: 'solY2', toPort: 'A1' },
+      { id: 'se13', fromComp: 'plc2', fromPort: 'Q0.2', toComp: 'solY3', toPort: 'A1' },
+      { id: 'se14', fromComp: 'plc2', fromPort: 'Q0.3', toComp: 'solY4', toPort: 'A1' },
+      { id: 'se15', fromComp: 'solY1', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'se16', fromComp: 'solY2', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'se17', fromComp: 'solY3', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+      { id: 'se18', fromComp: 'solY4', fromPort: 'A2', toComp: 'p0', toPort: 'in' },
+    ],
+  },
 ];

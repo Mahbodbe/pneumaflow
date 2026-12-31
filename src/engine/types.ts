@@ -42,6 +42,7 @@ export type ComponentType =
   | 'grafcet-step'
   | 'grafcet-transition'
   | 'grafcet-action'
+  | 'plc-s7-1200'
   | 'text-note';
 
 export type ContactType = 'NO' | 'NC';
@@ -51,6 +52,50 @@ export type SensorKind = 'magnetic' | 'inductive' | 'capacitive' | 'optical';
 export type LogicGateKind = 'AND' | 'OR' | 'NOT' | 'NAND' | 'NOR' | 'XOR';
 export type RotationDeg = 0 | 90 | 180 | 270;
 export type FaultKind = 'none' | 'leak' | 'stuck' | 'blocked-exhaust' | 'open-coil';
+
+export type PlcLanguage = 'LAD' | 'SCL';
+export type PlcContactKind = 'NO' | 'NC' | 'P_TRIG';
+export type PlcCoilKind = 'OUT' | 'SET' | 'RESET' | 'TON' | 'TOF' | 'CTU';
+
+export interface PlcTag {
+  name: string;
+  address: string; // e.g. '%I0.0', '%Q0.0', '%M0.0'
+  comment?: string;
+}
+
+export interface PlcLadderElement {
+  id: string;
+  kind: PlcContactKind;
+  operand: string; // tag name or direct address
+}
+
+export interface PlcLadderNetwork {
+  id: string;
+  title: string;
+  branches: PlcLadderElement[][];
+  coilKind: PlcCoilKind;
+  coilOperand: string;
+  preset?: number; // seconds for TON/TOF, count for CTU
+  resetOperand?: string; // optional reset for CTU
+}
+
+export interface PlcProgram {
+  language: PlcLanguage;
+  tags: PlcTag[];
+  networks: PlcLadderNetwork[];
+  sclCode: string;
+}
+
+export interface PlcRuntimeState {
+  inputs: Record<string, boolean>;
+  outputs: Record<string, boolean>;
+  memory: Record<string, boolean>;
+  timers: Record<string, { q: boolean; et: number; pt: number }>;
+  counters: Record<string, { q: boolean; cv: number; pv: number; cuPrev: boolean }>;
+  edges: Record<string, boolean>;
+  networkPower: Record<string, { out: boolean; branchPower: boolean[] }>;
+  sclError?: string;
+}
 
 export type CylinderKind = 'double-acting' | 'single-acting' | 'single-acting-ret';
 
@@ -136,6 +181,8 @@ export interface ComponentConfig {
   initialStep?: boolean;
   condition?: string; // e.g. 'a1', 'Start & a0', 't>1.5'
   actionTag?: string; // e.g. 'Y1', 'K1'
+  // Embedded S7-1200 PLC (TIA Portal LAD / SCL)
+  plcProgram?: PlcProgram;
   // canvas annotation
   noteText?: string;
   fontSize?: number;
@@ -161,6 +208,7 @@ export interface Connection {
   toComp: string;
   toPort: string;
   midOffset?: number;
+  waypoints?: Array<{ x: number; y: number }>;
   faultLeak?: boolean;
 }
 
@@ -202,6 +250,8 @@ export interface ComponentRuntimeState {
   tankPressure?: number;
   voltage?: number;
   currentMa?: number;
+  // Embedded S7-1200 PLC runtime state
+  plcRuntime?: PlcRuntimeState;
 }
 
 export interface HistorySample {

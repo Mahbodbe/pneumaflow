@@ -19,12 +19,15 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 - **24V / 0V Electro-Pneumatics:** Multi-pass BFS solver supporting relay latching, NO/NC/SPDT contacts, 3-wire proximity sensors, TON/TOF timers, batch counters, Pressure-to-Electric (P/E) switches, and live Voltmeter / Ammeter telemetry.
 - **Digital Technique (IEC 60617-12):** `AND`, `OR`, `NOT`, `NAND`, `NOR`, `XOR`, reset-dominant `RS` latch, and pulse/clock generators driving 24V coils directly.
 - **GRAFCET Engine (IEC 60848):** Initial/normal Steps, boolean & dwell-time Transitions (`a1`, `Start & a0`, `t>0.8`), and Actions directly coupled to solenoids (`Y1`, `Y2`) and relays (`K1`).
+- **Embedded SIMATIC S7-1200 PLC (TIA Portal LAD & SCL):** Drop a physical `S7-1200` CPU (`%I0.0–%I0.7`, `%Q0.0–%Q0.7`) onto the schematic with live green I/O LEDs, edit `Main [OB1]` in visual **Ladder (LAD)** (`NO`, `NC`, `P_TRIG`, parallel branches, `OUT`, `SET`, `RESET`, `TON`, `TOF`, `CTU`) or **SCL (Structured Text)** with live green **Online Monitoring**, editable **PLC Tags**, and one-click `.scl` / Tags CSV export for TIA Portal V19.
 
 ### 2. Engineering Power Tools
 - **Automatic Cascade Circuit Generator:** Type any cyclic sequence (e.g. `A+ B+ B- C+ C- A-`), and PneumaFlow computes the minimum conflict-free Cascade groups, displays group-switching equations, and generates a complete, ready-to-run ISO 1219-1 schematic on the canvas.
 - **Multi-Channel State Diagram / Oscilloscope:** Live plotting of cylinder displacement $x(t)$, chamber pressures ($P_A, P_B$), and digital/solenoid/limit signals with an interactive hover cursor readout.
 - **Live Fault Injection Mode:** Inject pneumatic leaks, stuck valve spools, clogged exhaust silencers, or open/burned-out coils while the simulation is running for industrial troubleshooting practice.
-- **Diagnostics & Bill of Materials (BOM):** Live conflict inspection, tag status overview, and one-click Markdown / CSV BOM export.
+- **Circuit Rule Check (ERC) & Diagnostics:** Live electrical/pneumatic linting (24V–0V short circuits, unlinked solenoids/limit tags, unwired coils, open working ports, and Signal Conflict root-cause analysis) with one-click `Locate` on the canvas + Markdown/CSV BOM export.
+- **Interactive Lab & Challenges Mode:** 5 guided engineering challenges (Troubleshooting, Two-Hand Safety, S7-1200 LAD, S7-1200 SCL, and Conflict-Free Cascade) with automated headless Pass/Fail simulation verification.
+- **Smart Obstacle-Avoiding Routing & Waypoints:** Orthogonal auto-routing around component bodies, draggable segment handles, and double-click manual waypoints.
 - **Optional Synthesized Audio:** Web Audio API exhaust hiss on valve switching and 2.2 kHz acoustic buzzer tone (muted by default).
 
 ### 3. CAD Editor & Export
@@ -35,7 +38,7 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 
 ---
 
-## Included Presets (12)
+## Included Presets (14)
 1. `A+ A-` Indirect Control + Meter-Out
 2. Two-Hand Safety (`AND` Gate)
 3. Auto-Reciprocating Cycle (`a0` / `a1`)
@@ -48,6 +51,8 @@ PneumaFlow is a lightweight, zero-backend browser CAD & physics simulator inspir
 10. 3-Group Cascade (`A+ B+ B- C+ C- A-`)
 11. Vacuum Pick & Place (Venturi + P/E Switch + Meters)
 12. GRAFCET Auto-Cycle (IEC 60848)
+13. PLC S7-1200: `A+ Dwell A-` (TIA Portal LAD + `TON`)
+14. PLC S7-1200: `A+ B+ B- A-` (TIA Portal SCL)
 
 ---
 

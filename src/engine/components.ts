@@ -1,4 +1,5 @@
 import type { CircuitComponent, ComponentConfig, ComponentType, PortDef } from './types';
+import { createDefaultPlcProgram } from './plcEngine';
 import { getActiveValvePorts, getValveSpoolShiftX, isDirectionalValve } from './valveConfig';
 
 export interface ComponentSpec {
@@ -583,6 +584,34 @@ export const COMPONENT_SPECS: Record<ComponentType, ComponentSpec> = {
       actionTag: 'Y1',
     },
   },
+  'plc-s7-1200': {
+    type: 'plc-s7-1200',
+    name: 'SIMATIC S7-1200 PLC (TIA Portal)',
+    shortName: 'PLC S7-1200',
+    width: 196,
+    height: 112,
+    ports: [
+      { id: 'I0.0', label: 'I0.0', dx: -70, dy: -56, kind: 'electric' },
+      { id: 'I0.1', label: 'I0.1', dx: -50, dy: -56, kind: 'electric' },
+      { id: 'I0.2', label: 'I0.2', dx: -30, dy: -56, kind: 'electric' },
+      { id: 'I0.3', label: 'I0.3', dx: -10, dy: -56, kind: 'electric' },
+      { id: 'I0.4', label: 'I0.4', dx: 10, dy: -56, kind: 'electric' },
+      { id: 'I0.5', label: 'I0.5', dx: 30, dy: -56, kind: 'electric' },
+      { id: 'I0.6', label: 'I0.6', dx: 50, dy: -56, kind: 'electric' },
+      { id: 'I0.7', label: 'I0.7', dx: 70, dy: -56, kind: 'electric' },
+      { id: 'Q0.0', label: 'Q0.0', dx: -70, dy: 56, kind: 'electric' },
+      { id: 'Q0.1', label: 'Q0.1', dx: -50, dy: 56, kind: 'electric' },
+      { id: 'Q0.2', label: 'Q0.2', dx: -30, dy: 56, kind: 'electric' },
+      { id: 'Q0.3', label: 'Q0.3', dx: -10, dy: 56, kind: 'electric' },
+      { id: 'Q0.4', label: 'Q0.4', dx: 10, dy: 56, kind: 'electric' },
+      { id: 'Q0.5', label: 'Q0.5', dx: 30, dy: 56, kind: 'electric' },
+      { id: 'Q0.6', label: 'Q0.6', dx: 50, dy: 56, kind: 'electric' },
+      { id: 'Q0.7', label: 'Q0.7', dx: 70, dy: 56, kind: 'electric' },
+    ],
+    defaultConfig: {
+      plcProgram: createDefaultPlcProgram(),
+    },
+  },
   'text-note': {
     type: 'text-note',
     name: 'Text Label / Note',
@@ -601,7 +630,8 @@ export function isElectricComponent(type: ComponentType): boolean {
   return (
     type.startsWith('elec-') ||
     type.startsWith('logic-') ||
-    type.startsWith('grafcet-')
+    type.startsWith('grafcet-') ||
+    type.startsWith('plc-')
   );
 }
 
