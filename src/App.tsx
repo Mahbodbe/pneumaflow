@@ -2088,6 +2088,7 @@ export const App: React.FC = () => {
           comp={hmiComp}
           runtime={simState.compStates[hmiComp.id]}
           running={running}
+          onStartSim={() => setRunning(true)}
           onUpdateConfig={(id, patch) => handleUpdateComponent(id, patch)}
           onOpenPlcIde={() => {
             const id = hmiComp.id;

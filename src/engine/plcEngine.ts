@@ -139,8 +139,8 @@ export function getPlcPorts(model?: PlcModelId): PortDef[] {
 
 export function createDefaultHmiWidgets(): HmiWidget[] {
   return [
-    { id: 'hmi-start', kind: 'toggle', label: 'Start Cycle', tag: 'Start', color: 'green' },
-    { id: 'hmi-stop', kind: 'button', label: 'Stop', tag: 'Stop', color: 'red' },
+    { id: 'hmi-start', kind: 'button', label: 'Start (Pushbutton)', tag: 'HMI_Start', color: 'green' },
+    { id: 'hmi-stop', kind: 'button', label: 'Stop (Pushbutton)', tag: 'HMI_Stop', color: 'red' },
     { id: 'hmi-y1', kind: 'lamp', label: 'Solenoid Y1', tag: 'Y1', color: 'green' },
     { id: 'hmi-y2', kind: 'lamp', label: 'Solenoid Y2', tag: 'Y2', color: 'amber' },
     { id: 'hmi-ai0', kind: 'gauge', label: 'AI0 (%IW64)', tag: '%IW64', min: 0, max: 10, unit: 'bar' },
@@ -153,28 +153,37 @@ export function createDefaultPlcProgram(model: PlcModelId = 's7-1214c'): PlcProg
     model,
     language: 'LAD',
     tags: [
-      { name: 'Start', address: '%I0.0', comment: 'Start Pushbutton (NO)' },
-      { name: 'Stop', address: '%I0.1', comment: 'Stop Pushbutton (NO)' },
+      { name: 'Start', address: '%I0.0', comment: 'Physical Start Pushbutton (NO)' },
+      { name: 'Stop', address: '%I0.1', comment: 'Physical Stop Pushbutton (NO)' },
       { name: 'a0', address: '%I0.2', comment: 'Cylinder A Retracted' },
       { name: 'a1', address: '%I0.3', comment: 'Cylinder A Extended' },
       { name: 'Y1', address: '%Q0.0', comment: 'Extend Solenoid Y1' },
       { name: 'Y2', address: '%Q0.1', comment: 'Retract Solenoid Y2' },
       { name: 'Run_Lamp', address: '%Q0.2', comment: 'Cycle Active Lamp' },
       { name: 'Cycle_Run', address: '%M0.0', comment: 'Latching Run Bit' },
+      { name: 'HMI_Start', address: '%M0.1', comment: 'KTP700 HMI Start Button' },
+      { name: 'HMI_Stop', address: '%M0.2', comment: 'KTP700 HMI Stop Button' },
       { name: 'P_Raw', address: '%IW64', comment: 'Analog Input 0 (0-27648)' },
     ],
     networks: [
       {
         id: 'nw-1',
-        title: 'Latch Cycle Run',
+        title: 'Latch Cycle Run (Physical S1 OR HMI_Start)',
         branches: [
           [
             { id: 'e1', kind: 'NO', operand: 'Start' },
             { id: 'e2', kind: 'NC', operand: 'Stop' },
+            { id: 'e2b', kind: 'NC', operand: 'HMI_Stop' },
+          ],
+          [
+            { id: 'e1h', kind: 'NO', operand: 'HMI_Start' },
+            { id: 'e2h', kind: 'NC', operand: 'Stop' },
+            { id: 'e2hb', kind: 'NC', operand: 'HMI_Stop' },
           ],
           [
             { id: 'e3', kind: 'NO', operand: 'Cycle_Run' },
             { id: 'e4', kind: 'NC', operand: 'Stop' },
+            { id: 'e4b', kind: 'NC', operand: 'HMI_Stop' },
           ],
         ],
         coilKind: 'OUT',
@@ -201,7 +210,7 @@ export function createDefaultPlcProgram(model: PlcModelId = 's7-1214c'): PlcProg
       },
     ],
     sclCode: `// SIMATIC S7-1200 — Main [OB1] (SCL)
-"Cycle_Run" := ("Start" OR "Cycle_Run") AND NOT "Stop";
+"Cycle_Run" := ("Start" OR "HMI_Start" OR "Cycle_Run") AND NOT "Stop" AND NOT "HMI_Stop";
 "Run_Lamp" := "Cycle_Run";
 
 IF "Cycle_Run" AND "a0" THEN
@@ -754,6 +763,7 @@ export function executePlcScan(
   };
 
   const forced = program.forcedBits ?? {};
+  const hmiBits = program.hmiBits ?? {};
   for (const addr of PLC_INPUT_ADDRS) {
     rt.inputs[addr] =
       forced[addr] !== undefined ? Boolean(forced[addr]) : Boolean(physicalInputs[addr]);
@@ -761,6 +771,8 @@ export function executePlcScan(
   for (const addr of PLC_MEMORY_ADDRS) {
     if (forced[addr] !== undefined) {
       rt.memory[addr] = Boolean(forced[addr]);
+    } else if (hmiBits[addr] !== undefined) {
+      rt.memory[addr] = Boolean(hmiBits[addr]);
     }
   }
 

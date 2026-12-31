@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   createDefaultHmiWidgets,
   createDefaultPlcProgram,
@@ -17,6 +17,7 @@ interface HmiPanelModalProps {
   comp: CircuitComponent;
   runtime?: ComponentRuntimeState;
   running: boolean;
+  onStartSim: () => void;
   onUpdateConfig: (id: string, patch: { config: Partial<ComponentConfig> }) => void;
   onOpenPlcIde: () => void;
   onClose: () => void;
@@ -26,10 +27,13 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
   comp,
   runtime,
   running,
+  onStartSim,
   onUpdateConfig,
   onOpenPlcIde,
   onClose,
 }) => {
+  // Always open in Stopped / Design-ready state (like WinCC Runtime) until user clicks Start Runtime
+  const [hmiRuntime, setHmiRuntime] = useState(false);
   const [editMode, setEditMode] = useState(false);
 
   const program: PlcProgram = useMemo(
@@ -45,6 +49,18 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
     onUpdateConfig(comp.id, { config: { plcProgram: next } });
   };
 
+  // Clear momentary HMI bits cleanly if HMI Runtime is stopped or modal unmounts
+  useEffect(() => {
+    return () => {
+      if (program.hmiBits && Object.keys(program.hmiBits).length > 0) {
+        onUpdateConfig(comp.id, {
+          config: { plcProgram: { ...program, hmiBits: undefined } },
+        });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const resolveAddr = (tagOrAddr: string): string => {
     const clean = tagOrAddr.trim();
     if (clean.startsWith('%')) return clean.toUpperCase();
@@ -52,6 +68,11 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
       (t) => t.name.toLowerCase() === clean.toLowerCase()
     );
     return found ? found.address.toUpperCase() : clean;
+  };
+
+  const isPhysicalInput = (tagOrAddr: string): boolean => {
+    const addr = resolveAddr(tagOrAddr);
+    return addr.startsWith('%I') && !addr.startsWith('%IW');
   };
 
   const readBit = (tagOrAddr: string): boolean => {
@@ -80,20 +101,37 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
     return min;
   };
 
-  const setHmiBit = (tagOrAddr: string, val: boolean | undefined) => {
+  // HMI writes ONLY to %M memory bits (never forces physical %I inputs!)
+  const setHmiMemoryBit = (tagOrAddr: string, val: boolean | undefined) => {
     const addr = resolveAddr(tagOrAddr);
+    if (!addr.startsWith('%M')) return;
     updateProgram((p) => {
-      const next = { ...(p.forcedBits ?? {}) };
+      const next = { ...(p.hmiBits ?? {}) };
       if (val === undefined) delete next[addr];
       else next[addr] = val;
-      return { ...p, forcedBits: Object.keys(next).length > 0 ? next : undefined };
+      return { ...p, hmiBits: Object.keys(next).length > 0 ? next : undefined };
     });
   };
 
-  const toggleHmiBit = (tagOrAddr: string) => {
+  const toggleHmiMemoryBit = (tagOrAddr: string) => {
     const addr = resolveAddr(tagOrAddr);
-    const cur = program.forcedBits?.[addr] ?? readBit(tagOrAddr);
-    setHmiBit(addr, !cur);
+    if (!addr.startsWith('%M')) return;
+    const cur = Boolean(program.hmiBits?.[addr] ?? readBit(addr));
+    setHmiMemoryBit(addr, !cur);
+  };
+
+  const handleToggleRuntime = () => {
+    if (!hmiRuntime) {
+      setEditMode(false);
+      setHmiRuntime(true);
+      if (!running) onStartSim();
+    } else {
+      setHmiRuntime(false);
+      // Release all HMI button bits when stopping Runtime
+      if (program.hmiBits && Object.keys(program.hmiBits).length > 0) {
+        updateProgram((p) => ({ ...p, hmiBits: undefined }));
+      }
+    }
   };
 
   const addWidget = () => {
@@ -101,14 +139,16 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
       const list = p.hmiWidgets ? [...p.hmiWidgets] : createDefaultHmiWidgets();
       list.push({
         id: `hmi-${Date.now().toString(36)}`,
-        kind: 'lamp',
-        label: 'Status',
-        tag: '%Q0.0',
+        kind: 'button',
+        label: 'Pushbutton',
+        tag: '%M0.1',
         color: 'green',
       });
       return { ...p, hmiWidgets: list };
     });
   };
+
+  const isLive = hmiRuntime && running;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -122,24 +162,40 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
         <div className="hmi-bezel-top">
           <span className="hmi-brand">SIMATIC HMI</span>
           <span className="hmi-model">KTP700 Basic PN • {spec.shortName}</span>
-          <span className={`hmi-conn-pill ${running ? 'is-online' : ''}`}>
-            {running ? '● PROFINET LIVE' : '○ PAUSED'}
+          <span className={`hmi-conn-pill ${isLive ? 'is-online' : ''}`}>
+            {isLive ? '● WINCC RUNTIME LIVE' : '○ RUNTIME STOPPED'}
           </span>
         </div>
 
         <div className="hmi-screen">
           <div className="hmi-screen-bar">
             <strong>{comp.label} — Operator Control Panel</strong>
-            <span>{editMode ? 'Edit Mode (Configure Widgets)' : 'Runtime Screen'}</span>
+            <div className="hmi-bar-actions">
+              <button
+                type="button"
+                className={`hmi-runtime-btn ${isLive ? 'is-running' : ''}`}
+                onClick={handleToggleRuntime}
+              >
+                {isLive ? '■ Stop Runtime' : '▶ Start Runtime'}
+              </button>
+            </div>
           </div>
+
+          {!isLive && !editMode && (
+            <div className="hmi-stopped-banner">
+              WinCC Runtime is stopped. Click <strong>▶ Start Runtime</strong> to operate the touchscreen, or <strong>F3 • Edit Screen</strong> to bind buttons to <code>%M</code> memory bits.
+            </div>
+          )}
 
           <div className="hmi-grid">
             {widgets.map((w, idx) => {
-              const bitOn = readBit(w.tag);
-              const val = readNumeric(w);
+              const bitOn = isLive ? readBit(w.tag) : false;
+              const val = isLive ? readNumeric(w) : (w.min ?? 0);
               const min = w.min ?? 0;
               const max = w.max ?? 100;
               const frac = Math.max(0, Math.min(1, max > min ? (val - min) / (max - min) : 0));
+              const badInputBind =
+                (w.kind === 'button' || w.kind === 'toggle') && isPhysicalInput(w.tag);
 
               return (
                 <div key={w.id} className="hmi-tile">
@@ -184,8 +240,8 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
                             })
                           }
                         >
-                          <option value="toggle">Toggle Button</option>
-                          <option value="button">Momentary Button</option>
+                          <option value="button">Momentary Pushbutton</option>
+                          <option value="toggle">Toggle Switch</option>
                           <option value="lamp">Pilot Lamp</option>
                           <option value="gauge">Analog Gauge</option>
                           <option value="bar">Bargraph</option>
@@ -201,9 +257,14 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
                               return p;
                             })
                           }
-                          placeholder="Tag / %Q0.0 / %IW64"
+                          placeholder="%M0.1 / %Q0.0 / %IW64"
                         />
                       </div>
+                      {badInputBind && (
+                        <div className="hmi-warn-note">
+                          Bind buttons to %M bits (not physical %I)!
+                        </div>
+                      )}
                       {(w.kind === 'gauge' || w.kind === 'bar') && (
                         <div className="hmi-edit-row">
                           <input
@@ -251,25 +312,34 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
                     <>
                       <div className="hmi-tile-label">{w.label}</div>
 
-                      {w.kind === 'toggle' && (
-                        <button
-                          type="button"
-                          className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
-                          onClick={() => toggleHmiBit(w.tag)}
-                        >
-                          {bitOn ? 'ON' : 'OFF'}
-                        </button>
-                      )}
-
                       {w.kind === 'button' && (
                         <button
                           type="button"
-                          className={`hmi-touch-btn is-${w.color ?? 'blue'} ${bitOn ? 'is-on' : ''}`}
-                          onPointerDown={() => setHmiBit(w.tag, true)}
-                          onPointerUp={() => setHmiBit(w.tag, undefined)}
-                          onPointerLeave={() => setHmiBit(w.tag, undefined)}
+                          disabled={!isLive || badInputBind}
+                          className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
+                          onPointerDown={(e) => {
+                            if (!isLive || badInputBind) return;
+                            e.currentTarget.setPointerCapture?.(e.pointerId);
+                            setHmiMemoryBit(w.tag, true);
+                          }}
+                          onPointerUp={() => setHmiMemoryBit(w.tag, false)}
+                          onPointerCancel={() => setHmiMemoryBit(w.tag, false)}
                         >
-                          HOLD
+                          {badInputBind ? 'USE %M BIT' : bitOn ? 'PRESSED' : 'PUSH'}
+                        </button>
+                      )}
+
+                      {w.kind === 'toggle' && (
+                        <button
+                          type="button"
+                          disabled={!isLive || badInputBind}
+                          className={`hmi-touch-btn is-${w.color ?? 'green'} ${bitOn ? 'is-on' : ''}`}
+                          onClick={() => {
+                            if (!isLive || badInputBind) return;
+                            toggleHmiMemoryBit(w.tag);
+                          }}
+                        >
+                          {badInputBind ? 'USE %M BIT' : bitOn ? 'ON' : 'OFF'}
                         </button>
                       )}
 
@@ -342,7 +412,9 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
                         );
                       })()}
 
-                      <div className="hmi-tile-tag">{w.tag}</div>
+                      <div className="hmi-tile-tag">
+                        {w.tag} ({resolveAddr(w.tag)})
+                      </div>
                     </>
                   )}
                 </div>
@@ -357,22 +429,24 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
           </div>
         </div>
 
-        {/* Physical KTP700 Function Keys along bottom bezel */}
         <div className="hmi-fkeys">
           <button type="button" className="hmi-fkey" onClick={onOpenPlcIde}>
             F1 • TIA IDE
           </button>
           <button
             type="button"
-            className="hmi-fkey"
-            onClick={() => updateProgram((p) => ({ ...p, forcedBits: undefined }))}
+            className={`hmi-fkey ${isLive ? 'is-active' : ''}`}
+            onClick={handleToggleRuntime}
           >
-            F2 • Clear Forces
+            F2 • {isLive ? 'Stop Runtime' : 'Start Runtime'}
           </button>
           <button
             type="button"
             className={`hmi-fkey ${editMode ? 'is-active' : ''}`}
-            onClick={() => setEditMode((m) => !m)}
+            onClick={() => {
+              if (!editMode) setHmiRuntime(false);
+              setEditMode((m) => !m);
+            }}
           >
             F3 • {editMode ? 'Done Edit' : 'Edit Screen'}
           </button>

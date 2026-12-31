@@ -1355,7 +1355,9 @@ END_IF;
             model: 's7-1214c',
             language: 'SCL',
             tags: [
-              { name: 'Start', address: '%I0.0', comment: 'Start / Extend Command' },
+              { name: 'Start', address: '%I0.0', comment: 'Physical Start Switch' },
+              { name: 'HMI_Extend', address: '%M0.1', comment: 'KTP700 Momentary Extend' },
+              { name: 'HMI_Latch', address: '%M0.2', comment: 'KTP700 Latch Switch' },
               { name: 'Y1', address: '%Q0.0', comment: 'Extend Solenoid Y1' },
               { name: 'P_OK_Lamp', address: '%Q0.1', comment: 'Pressure >= 4.0 bar' },
               { name: 'P_Raw', address: '%IW64', comment: 'Pressure Transmitter (0-27648)' },
@@ -1369,13 +1371,14 @@ END_IF;
 "X_Norm" := NORM_X(0.0, %IW66, 27648.0);
 "X_Pct"  := SCALE_X(0.0, "X_Norm", 100.0);
 
-// Extend cylinder from Hardware Start or KTP700 HMI
-"Y1" := "Start";
+// Extend cylinder from Physical Start (%I0.0) OR KTP700 HMI (%M0.1 / %M0.2)
+"Y1" := "Start" OR "HMI_Extend" OR "HMI_Latch";
 
 // Light Pressure-OK lamp when Chamber A >= 4.0 bar
 "P_OK_Lamp" := "P_Bar" >= 4.0;`,
             hmiWidgets: [
-              { id: 'w1', kind: 'toggle', label: 'Extend Cyl A', tag: 'Start', color: 'green' },
+              { id: 'w1', kind: 'button', label: 'Extend (Push)', tag: 'HMI_Extend', color: 'green' },
+              { id: 'w1b', kind: 'toggle', label: 'Hold Latch', tag: 'HMI_Latch', color: 'amber' },
               { id: 'w2', kind: 'lamp', label: 'Solenoid Y1', tag: 'Y1', color: 'blue' },
               { id: 'w3', kind: 'lamp', label: 'Pressure ≥ 4 bar', tag: 'P_OK_Lamp', color: 'green' },
               { id: 'w4', kind: 'gauge', label: 'Chamber A Pressure', tag: '%IW64', min: 0, max: 10, unit: 'bar' },

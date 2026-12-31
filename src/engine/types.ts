@@ -102,8 +102,10 @@ export interface PlcProgram {
   tags: PlcTag[];
   networks: PlcLadderNetwork[];
   sclCode: string;
-  /** PLCSIM-style forced bits (%I0.0, %M0.0, etc.) & HMI button overrides */
+  /** PLCSIM-style forced bits (%I0.0, %Q0.0, %M0.0) from Watch & Force Table */
   forcedBits?: Record<string, boolean>;
+  /** KTP700 HMI momentary/toggle writes to %M memory bits (never forces physical %I) */
+  hmiBits?: Record<string, boolean>;
   /** Configured Siemens KTP700 Touch HMI screen widgets */
   hmiWidgets?: HmiWidget[];
 }
