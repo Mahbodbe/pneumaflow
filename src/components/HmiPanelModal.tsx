@@ -12,13 +12,16 @@ import type {
   HmiWidgetKind,
   PlcProgram,
 } from '../engine/types';
+import type { HmiHwSwitchInfo } from './StandaloneHmiTab';
 
 interface HmiPanelModalProps {
   comp: CircuitComponent;
   runtime?: ComponentRuntimeState;
   running: boolean;
+  manualSwitches?: HmiHwSwitchInfo[];
   standalone?: boolean;
   onStartSim: () => void;
+  onHwButton?: (compId: string, pressed: boolean, toggle?: boolean) => void;
   onUpdateConfig: (id: string, patch: { config: Partial<ComponentConfig> }) => void;
   onOpenPlcIde: () => void;
   onClose: () => void;
@@ -28,8 +31,10 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
   comp,
   runtime,
   running,
+  manualSwitches = [],
   standalone = false,
   onStartSim,
+  onHwButton,
   onUpdateConfig,
   onOpenPlcIde,
   onClose,
@@ -516,6 +521,53 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
             </button>
           )}
         </div>
+
+        {/* Cabinet Manual / Test Hardware Pushbuttons (actuates real schematic switches!) */}
+        {manualSwitches.length > 0 && (
+          <div className="hmi-hw-bar">
+            <span className="hmi-hw-title">Cabinet Manual / Test (HW):</span>
+            <div className="hmi-hw-list">
+              {manualSwitches.map((sw) => (
+                <button
+                  key={sw.id}
+                  type="button"
+                  disabled={!isLive}
+                  className={`hmi-hw-btn ${sw.pressed ? 'is-on' : ''}`}
+                  title={
+                    sw.detent
+                      ? `Toggle physical switch "${sw.label}" on schematic`
+                      : `Press & hold physical pushbutton "${sw.label}" on schematic`
+                  }
+                  onClick={() => {
+                    if (!isLive || !sw.detent) return;
+                    onHwButton?.(sw.id, !sw.pressed, true);
+                  }}
+                  onPointerDown={(e) => {
+                    if (!isLive || sw.detent) return;
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    onHwButton?.(sw.id, true, false);
+                    const rel = () => {
+                      onHwButton?.(sw.id, false, false);
+                      window.removeEventListener('pointerup', rel);
+                      window.removeEventListener('pointercancel', rel);
+                    };
+                    window.addEventListener('pointerup', rel);
+                    window.addEventListener('pointercancel', rel);
+                  }}
+                  onPointerUp={() => {
+                    if (!sw.detent) onHwButton?.(sw.id, false, false);
+                  }}
+                  onLostPointerCapture={() => {
+                    if (!sw.detent) onHwButton?.(sw.id, false, false);
+                  }}
+                >
+                  <span className={`plc-led ${sw.pressed ? 'is-on' : ''}`} />
+                  {sw.label} {sw.detent ? (sw.pressed ? '(ON)' : '(OFF)') : '(PUSH)'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="hmi-fkeys">

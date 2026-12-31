@@ -13,6 +13,7 @@ import {
   HMI_CHANNEL_NAME,
   StandaloneHmiTab,
   type HmiChannelMessage,
+  type HmiHwSwitchInfo,
 } from './components/StandaloneHmiTab';
 import { StepDiagram } from './components/StepDiagram';
 import { ValveConfiguratorModal } from './components/ValveConfiguratorModal';
@@ -232,12 +233,21 @@ const PneumaFlowWorkspace: React.FC = () => {
       const target =
         (targetId ? plcs.find((p) => p.id === targetId) : plcs[0]) ?? plcs[0];
       if (!target) return;
+      const hwSwitches: HmiHwSwitchInfo[] = circuitRef.current.components
+        .filter((c) => c.type === 'elec-switch' || c.type === 'elec-estop')
+        .map((c) => ({
+          id: c.id,
+          label: c.label,
+          pressed: Boolean(simStateRef.current.compStates[c.id]?.manualPressed),
+          detent: c.type === 'elec-estop' || Boolean(c.config.detent),
+        }));
       ch.postMessage({
         type: 'plc-state',
         compId: target.id,
         comp: target,
         runtime: simStateRef.current.compStates[target.id],
         running: runningRef.current,
+        manualSwitches: hwSwitches,
       } satisfies HmiChannelMessage);
     };
 
@@ -247,6 +257,10 @@ const PneumaFlowWorkspace: React.FC = () => {
         sendPlcState(msg.compId);
       } else if (msg?.type === 'hmi-start-sim') {
         setRunning(true);
+      } else if (msg?.type === 'hmi-hw-button') {
+        setSimState((prev) =>
+          setManualButton(prev, msg.compId, msg.pressed, 'left')
+        );
       } else if (msg?.type === 'hmi-update-config') {
         setCircuit((c) => ({
           ...c,
@@ -2159,7 +2173,18 @@ const PneumaFlowWorkspace: React.FC = () => {
           comp={hmiComp}
           runtime={simState.compStates[hmiComp.id]}
           running={running}
+          manualSwitches={circuit.components
+            .filter((c) => c.type === 'elec-switch' || c.type === 'elec-estop')
+            .map((c) => ({
+              id: c.id,
+              label: c.label,
+              pressed: Boolean(simState.compStates[c.id]?.manualPressed),
+              detent: c.type === 'elec-estop' || Boolean(c.config.detent),
+            }))}
           onStartSim={() => setRunning(true)}
+          onHwButton={(swId, pressed) =>
+            setSimState((prev) => setManualButton(prev, swId, pressed, 'left'))
+          }
           onUpdateConfig={(id, patch) => handleUpdateComponent(id, patch)}
           onOpenPlcIde={() => {
             const id = hmiComp.id;

@@ -8,9 +8,17 @@ import { HmiPanelModal } from './HmiPanelModal';
 
 export const HMI_CHANNEL_NAME = 'pneumaflow-hmi-sync';
 
+export interface HmiHwSwitchInfo {
+  id: string;
+  label: string;
+  pressed: boolean;
+  detent: boolean;
+}
+
 export type HmiChannelMessage =
   | { type: 'hmi-hello'; compId: string }
   | { type: 'hmi-start-sim' }
+  | { type: 'hmi-hw-button'; compId: string; pressed: boolean; toggle?: boolean }
   | {
       type: 'hmi-update-config';
       compId: string;
@@ -22,6 +30,7 @@ export type HmiChannelMessage =
       comp: CircuitComponent;
       runtime?: ComponentRuntimeState;
       running: boolean;
+      manualSwitches: HmiHwSwitchInfo[];
     };
 
 interface StandaloneHmiTabProps {
@@ -32,6 +41,7 @@ export const StandaloneHmiTab: React.FC<StandaloneHmiTabProps> = ({ compId }) =>
   const [comp, setComp] = useState<CircuitComponent | null>(null);
   const [runtime, setRuntime] = useState<ComponentRuntimeState | undefined>(undefined);
   const [running, setRunning] = useState(false);
+  const [manualSwitches, setManualSwitches] = useState<HmiHwSwitchInfo[]>([]);
   const channelRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
@@ -46,6 +56,7 @@ export const StandaloneHmiTab: React.FC<StandaloneHmiTabProps> = ({ compId }) =>
         setComp(msg.comp);
         setRuntime(msg.runtime);
         setRunning(msg.running);
+        setManualSwitches(msg.manualSwitches ?? []);
       }
     };
 
@@ -85,9 +96,18 @@ export const StandaloneHmiTab: React.FC<StandaloneHmiTabProps> = ({ compId }) =>
         comp={comp}
         runtime={runtime}
         running={running}
+        manualSwitches={manualSwitches}
         standalone
         onStartSim={() =>
           channelRef.current?.postMessage({ type: 'hmi-start-sim' } satisfies HmiChannelMessage)
+        }
+        onHwButton={(swId, pressed, toggle) =>
+          channelRef.current?.postMessage({
+            type: 'hmi-hw-button',
+            compId: swId,
+            pressed,
+            toggle,
+          } satisfies HmiChannelMessage)
         }
         onUpdateConfig={(id, patch) =>
           channelRef.current?.postMessage({
