@@ -38,9 +38,10 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
   const [hmiRuntime, setHmiRuntime] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number }>(() => ({
-    x: Math.max(24, Math.round((window.innerWidth - 760) / 2)),
-    y: Math.max(56, Math.round((window.innerHeight - 480) / 2)),
+    x: Math.max(24, Math.round((window.innerWidth - 620) / 2)),
+    y: Math.max(56, Math.round((window.innerHeight - 460) / 2)),
   }));
+  const bezelRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     startX: number;
     startY: number;
@@ -178,6 +179,7 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
 
   const panelContent = (
     <div
+      ref={bezelRef}
       className={`hmi-bezel ${standalone ? 'hmi-standalone-bezel' : 'hmi-floating-bezel'}`}
       role="dialog"
       aria-label="SIMATIC KTP700 Basic HMI"
@@ -200,9 +202,11 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
           if (!dragRef.current) return;
           const dx = e.clientX - dragRef.current.startX;
           const dy = e.clientY - dragRef.current.startY;
+          const bw = bezelRef.current?.offsetWidth ?? 620;
+          const bh = bezelRef.current?.offsetHeight ?? 420;
           setPos({
-            x: Math.max(0, Math.min(window.innerWidth - 220, dragRef.current.origX + dx)),
-            y: Math.max(0, Math.min(window.innerHeight - 120, dragRef.current.origY + dy)),
+            x: Math.max(8, Math.min(window.innerWidth - bw - 8, dragRef.current.origX + dx)),
+            y: Math.max(8, Math.min(window.innerHeight - bh - 8, dragRef.current.origY + dy)),
           });
         }}
         onPointerUp={() => {
@@ -396,9 +400,17 @@ export const HmiPanelModal: React.FC<HmiPanelModalProps> = ({
                               if (!isLive) return;
                               e.currentTarget.setPointerCapture?.(e.pointerId);
                               setHmiMemoryBit(w.tag, true);
+                              const release = () => {
+                                setHmiMemoryBit(w.tag, false);
+                                window.removeEventListener('pointerup', release);
+                                window.removeEventListener('pointercancel', release);
+                              };
+                              window.addEventListener('pointerup', release);
+                              window.addEventListener('pointercancel', release);
                             }}
                             onPointerUp={() => setHmiMemoryBit(w.tag, false)}
-                            onPointerCancel={() => setHmiMemoryBit(w.tag, false)}
+                            onLostPointerCapture={() => setHmiMemoryBit(w.tag, false)}
+                            onBlur={() => setHmiMemoryBit(w.tag, false)}
                           >
                             {bitOn ? 'PRESSED' : 'PUSH'}
                           </button>

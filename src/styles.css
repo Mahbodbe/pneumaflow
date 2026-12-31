@@ -1589,7 +1589,7 @@ input:focus-visible {
 .hmi-floating-bezel {
   position: fixed;
   z-index: 90;
-  width: min(740px, 92vw);
+  width: min(620px, 92vw);
   max-height: 86vh;
 }
 
